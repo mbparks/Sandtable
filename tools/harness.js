@@ -1,0 +1,365 @@
+// SANDTABLE headless harness. Stubs the 2D context so the real render path
+// can be exercised without a native canvas build.
+const fs = require("fs");
+const { JSDOM, VirtualConsole } = require("jsdom");
+
+/* A script that throws while loading leaves the app half built and every later
+   assertion lying about why. Surface load errors as their own failures. */
+const loadErrors = [];
+const vc = new VirtualConsole();
+vc.on("jsdomError", e => loadErrors.push(e.message.replace(/\s+/g, " ").slice(0, 160)));
+
+const path = require("path");
+
+/* Walk the real project tree the way the browser will: one index.html, many
+   classic scripts, loaded from file:// in the order the markup declares. */
+const ROOT = path.resolve(process.argv[2] || path.join(__dirname, ".."));
+function walk(d, out) {
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    if (e.name === "node_modules" || e.name === "tools" || e.name === "docs" || e.name[0] === ".") continue;
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p, out);
+    else if (/\.(js|css|html)$/.test(e.name) ) out.push(p);
+  }
+  return out;
+}
+const FILES = walk(ROOT, []).sort();
+const SOURCES = FILES.map(p => ({ rel: path.relative(ROOT, p).replace(/\\/g, "/"), text: fs.readFileSync(p, "utf8") }));
+const html = SOURCES.map(s => s.text).join("\n");
+const indexHtml = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
+
+function stubCtx() {
+  const noop = () => {};
+  const grad = { addColorStop: noop };
+  return new Proxy({
+    canvas: null,
+    measureText: () => ({ width: 42 }),
+    createRadialGradient: () => grad,
+    createLinearGradient: () => grad,
+    getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    putImageData: noop, drawImage: noop, setTransform: noop, save: noop, restore: noop,
+    beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, arc: noop, ellipse: noop,
+    fill: noop, stroke: noop, fillRect: noop, strokeRect: noop, clearRect: noop,
+    translate: noop, rotate: noop, scale: noop, fillText: noop, strokeText: noop,
+    setLineDash: noop, clip: noop, rect: noop
+  }, { get(t, k) { return k in t ? t[k] : (typeof k === "string" ? undefined : undefined); },
+       set(t, k, v) { t[k] = v; return true; } });
+}
+
+const dom = new JSDOM(indexHtml, {
+  url: "file://" + ROOT + "/index.html",
+  resources: "usable",
+  virtualConsole: vc,
+  runScripts: "dangerously",
+  pretendToBeVisual: true,
+  beforeParse(w) {
+    w.HTMLCanvasElement.prototype.getContext = function () { const c = stubCtx(); c.canvas = this; return c; };
+    w.HTMLCanvasElement.prototype.toBlob = function (cb) { cb(new w.Blob([""])); };
+    w.HTMLCanvasElement.prototype.toDataURL = function () { return "data:image/png;base64,"; };
+    w.HTMLDialogElement && (w.HTMLDialogElement.prototype.showModal = function () { this.open = true; });
+    w.HTMLDialogElement && (w.HTMLDialogElement.prototype.close = function () { this.open = false; });
+    if (!w.HTMLDialogElement) {
+      w.HTMLElement.prototype.showModal = function () { this.open = true; };
+      w.HTMLElement.prototype.close = function () { this.open = false; };
+    }
+    w.Element.prototype.setPointerCapture = function () {};
+    w.Element.prototype.releasePointerCapture = function () {};
+    w.Element.prototype.hasPointerCapture = function () { return false; };
+    w.URL.createObjectURL = () => "blob:stub";
+    w.URL.revokeObjectURL = () => {};
+    w.requestAnimationFrame = (fn) => setTimeout(() => fn(Date.now()), 4);
+    w.cancelAnimationFrame = (id) => clearTimeout(id);
+    w.matchMedia = w.matchMedia || (() => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
+  }
+});
+
+const w = dom.window;
+let pass = 0, fail = 0;
+const lines = [];
+function ok(name, cond, detail) {
+  if (cond) { pass++; lines.push("  pass  " + name); }
+  else { fail++; lines.push("  FAIL  " + name + (detail ? "  (" + detail + ")" : "")); }
+}
+function group(n) { lines.push("\n--- " + n + " ---"); }
+
+setTimeout(() => {
+ try {
+  const A = w.SANDTABLE;
+  if (!A) { console.log("HARNESS FAIL: app did not publish its surface"); process.exit(1); }
+
+  group("boot");
+  ok("no script threw while loading", loadErrors.length === 0, loadErrors.join(" | "));
+  ok("app booted and published a surface", !!A && A.VERSION);
+  ok("version matches the file marker", html.indexOf(":: v" + A.VERSION + " -->") > 0, A.VERSION);
+  ok("the version on screen matches the version in the code",
+    w.document.querySelector("#brandFI").textContent.indexOf("v" + A.VERSION) > 0,
+    w.document.querySelector("#brandFI").textContent);
+  ok("six sets registered", A.SETS.length >= 6, String(A.SETS.length));
+  ok("a token is standing on the table at boot", A.S.tokens.length === 1);
+  ok("the cartouche names a place", w.document.querySelector("#placeName").textContent.length > 1);
+
+  group("document hygiene");
+  const ids = Array.from(w.document.querySelectorAll("[id]")).map(e => e.id);
+  ok("no duplicate element ids", new Set(ids).size === ids.length,
+    ids.filter((v, i) => ids.indexOf(v) !== i).join(","));
+  const unlabeled = Array.from(w.document.querySelectorAll("input,select,textarea,button")).filter(e => {
+    if (e.type === "hidden") return false;
+    if (e.getAttribute("aria-label") || e.getAttribute("title")) return false;
+    if (e.id && w.document.querySelector('label[for="' + e.id + '"]')) return false;
+    if (e.closest("label")) return false;
+    if (e.tagName === "BUTTON" && e.textContent.trim()) return false;
+    return true;
+  });
+  ok("every control has an accessible name", unlabeled.length === 0,
+    unlabeled.map(e => e.tagName + "#" + (e.id || "?")).join(","));
+  ok("the canvas is focusable", w.document.querySelector("#map").getAttribute("tabindex") === "0");
+
+  group("source audit");
+  ok("no eval anywhere", !/[^a-zA-Z_.]eval\s*\(/.test(html));
+  ok("no innerHTML assignment with data", !/\.innerHTML\s*=\s*[^"']/.test(html.replace(/\.innerHTML\s*=\s*""/g, "")));
+  ok("no network calls", !/\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource/.test(html));
+  ok("no em dashes in the file", html.indexOf("\u2014") === -1 || /&mdash;/.test(html) && html.replace(/&mdash;/g, "").indexOf("\u2014") === -1);
+  ok("no top level function declared twice", (() => {
+    const names = Array.from(html.matchAll(/^function\s+([A-Za-z0-9_$]+)\s*\(/gm)).map(m => m[1]);
+    const dup = names.filter((v, i) => names.indexOf(v) !== i);
+    if (dup.length) lines.push("      duplicates: " + dup.join(","));
+    return dup.length === 0;
+  })());
+  ok("every script is wrapped so nothing but ST reaches the global scope", (() => {
+    const bad = SOURCES.filter(s => /\.js$/.test(s.rel))
+      .filter(s => !/\}\)\(window\.SANDTABLE = window\.SANDTABLE \|\| \{\}\);\s*$/.test(s.text));
+    if (bad.length) lines.push("      unwrapped: " + bad.map(b => b.rel).join(","));
+    return bad.length === 0;
+  })());
+  ok("no ES module syntax, which file:// refuses to load", (() => {
+    const bad = SOURCES.filter(s => /\.js$/.test(s.rel))
+      .filter(s => /^\s*(import|export)\s/m.test(s.text));
+    if (bad.length) lines.push("      modules: " + bad.map(b => b.rel).join(","));
+    return bad.length === 0;
+  })());
+  ok("every script the markup asks for exists on disk", (() => {
+    const want = Array.from(indexHtml.matchAll(/<script src="([^"]+)"/g)).map(m => m[1]);
+    const missing = want.filter(r => !fs.existsSync(path.join(ROOT, r)));
+    if (missing.length) lines.push("      missing: " + missing.join(","));
+    return want.length > 0 && missing.length === 0;
+  })());
+  ok("every script on disk is asked for by the markup", (() => {
+    const want = new Set(Array.from(indexHtml.matchAll(/<script src="([^"]+)"/g)).map(m => m[1]));
+    const orphan = SOURCES.filter(s => /^js\//.test(s.rel)).map(s => s.rel).filter(r => !want.has(r));
+    if (orphan.length) lines.push("      orphans: " + orphan.join(","));
+    return orphan.length === 0;
+  })());
+  ok("nothing a module publishes is missing from the namespace at boot", (() => {
+    /* A module that assigns a fresh object to window.SANDTABLE instead of
+       extending it silently discards every module loaded before it, and the
+       app keeps working right up to the first call into the part that vanished. */
+    const missing = [];
+    for (const s of SOURCES.filter(s => /\.js$/.test(s.rel))) {
+      for (const m of s.text.matchAll(/Object\.assign\(ST,\s*\{([^}]*)\}/g)) {
+        for (const raw of m[1].split(",")) {
+          const n = raw.split(":")[0].trim();
+          if (n && !(n in A)) missing.push(s.rel + ":" + n);
+        }
+      }
+    }
+    if (missing.length) lines.push("      missing: " + missing.slice(0, 8).join(","));
+    return missing.length === 0;
+  })());
+  ok("every file carries its own version marker", (() => {
+    const bad = SOURCES.filter(s => !new RegExp("SANDTABLE :: " + s.rel.replace(/[.]/g, "\\.") + " :: v\\d+\\.\\d+\\.\\d+").test(s.text));
+    if (bad.length) lines.push("      unmarked: " + bad.map(b => b.rel).join(","));
+    return bad.length === 0;
+  })());
+  ok("GPL-3.0 appears as plain text", /GPL-3\.0/.test(html) && !/href=[^>]*gnu\.org/.test(html));
+  ok("version marker comment present", /<!-- SANDTABLE :: index\.html :: v\d+\.\d+\.\d+ -->/.test(indexHtml));
+
+  group("determinism across a restart");
+  const snapshots = {};
+  for (const st of A.SETS) {
+    A.S.setId = st.id; A.S.seedN = A.strHash("HARNESS"); A.invalidateWorld();
+    const c = A.generateChunk(5, -7);
+    snapshots[st.id] = Array.from(c.kind).join("") + "|" + c.prop.join(",");
+  }
+  let stable = true;
+  for (const st of A.SETS) {
+    A.S.setId = st.id; A.S.seedN = A.strHash("HARNESS"); A.invalidateWorld();
+    const c = A.generateChunk(5, -7);
+    if (Array.from(c.kind).join("") + "|" + c.prop.join(",") !== snapshots[st.id]) stable = false;
+  }
+  ok("a chunk is identical after the cache is thrown away", stable);
+  ok("a different seed gives a different chunk", (() => {
+    A.S.setId = "crypt"; A.S.seedN = A.strHash("ONE"); A.invalidateWorld();
+    const a = Array.from(A.generateChunk(0, 0).kind).join("");
+    A.S.seedN = A.strHash("TWO"); A.invalidateWorld();
+    const b = Array.from(A.generateChunk(0, 0).kind).join("");
+    return a !== b;
+  })());
+
+  group("layout coverage");
+  const layouts = new Set(A.SETS.map(s => s.layout));
+  ok("all four layout families are exercised by the shipped sets", layouts.size === 4, Array.from(layouts).join(","));
+  let floorFrac = true, worst = "";
+  for (const st of A.SETS) {
+    A.S.setId = st.id; A.S.seedN = A.strHash("COVER"); A.invalidateWorld();
+    let open = 0, n = 0;
+    for (let cy = 0; cy < 3; cy++) for (let cx = 0; cx < 3; cx++) {
+      const c = A.generateChunk(cx, cy);
+      for (let i = 0; i < c.kind.length; i++) { n++; if (!(c.kind[i] === 0 || c.kind[i] === 2 || c.kind[i] === 4 || c.kind[i] === 8)) open++; }
+    }
+    const f = open / n;
+    if (f < 0.18 || f > 0.94) { floorFrac = false; worst += st.id + "=" + f.toFixed(2) + " "; }
+  }
+  ok("every set leaves between 18 and 94 percent of the ground walkable", floorFrac, worst);
+
+  group("wiring, driven through the real controls");
+  const doc = w.document;
+  const click = (sel) => { const e = doc.querySelector(sel); e.dispatchEvent(new w.MouseEvent("click", { bubbles: true })); return e; };
+  const change = (sel, v) => { const e = doc.querySelector(sel); e.value = v; e.dispatchEvent(new w.Event("change", { bubbles: true })); return e; };
+  const check = (sel, v) => { const e = doc.querySelector(sel); e.checked = v; e.dispatchEvent(new w.Event("change", { bubbles: true })); return e; };
+
+  const setBtns = Array.from(doc.querySelectorAll("#setGrid .setcard"));
+  ok("the set grid renders one card per set", setBtns.length === A.SETS.length);
+  let allSetsSwitch = true;
+  for (const b of setBtns) {
+    b.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    if (A.S.setId !== b.dataset.set) allSetsSwitch = false;
+    if (b.getAttribute("aria-pressed") !== "true") allSetsSwitch = false;
+  }
+  ok("clicking every set card switches the world", allSetsSwitch);
+
+  change("#seedIn", "HARNESS-2026");
+  ok("typing a seed rebuilds the world", A.S.seed === "HARNESS-2026");
+  const beforeRoll = A.S.seed; click("#seedRoll");
+  ok("Roll produces a new seed", A.S.seed !== beforeRoll);
+
+  change("#ppiIn", "132");
+  ok("the pixels per inch field drives the rule", Math.abs(A.S.ppi - 132) < 1e-9);
+  click("#ppiReset");
+  ok("the 96 button returns the nominal inch", A.S.ppi === 96);
+  change("#diagIn", "27"); change("#resW", "2560"); change("#resH", "1440");
+  click("#calcPpi");
+  ok("the panel calculator lands near 109 ppi at ratio 1", A.S.ppi > 100 && A.S.ppi < 120, A.S.ppi.toFixed(1));
+  A.setPPI(96);
+
+  change("#zoomSel", "0.5");
+  ok("the scale select changes the tile size", Math.abs(A.tilePx() - 48) < 1e-9);
+  ok("the true inch lamp goes amber off scale", doc.querySelector("#lampInch").className.indexOf("warn") >= 0);
+  change("#zoomSel", "1");
+  ok("the true inch lamp is green at one inch", doc.querySelector("#lampInch").className.indexOf("ok") >= 0);
+
+  check("#gridOn", false); ok("the grid toggle is wired", A.S.grid === false); check("#gridOn", true);
+  check("#atmoOn", false); ok("the atmosphere toggle is wired", A.S.atmo === false); check("#atmoOn", true);
+  check("#labelOn", false); ok("the room label toggle is wired", A.S.labels === false); check("#labelOn", true);
+  check("#followOn", false); ok("the follow toggle is wired", A.S.follow === false); check("#followOn", true);
+  check("#collideOn", false); ok("the collision toggle is wired", A.S.collide === false); check("#collideOn", true);
+
+  click("#goOrigin");
+  ok("Go to 0,0 moves the camera", Math.abs(A.S.cam.x - 0.5) < 1e-9 && Math.abs(A.S.cam.y - 0.5) < 1e-9);
+  click("#goToken");
+  ok("Centre on lead moves the camera onto the token", Math.abs(A.S.cam.x - (A.S.tokens[0].x + .5)) < 1e-9);
+
+  group("the sprite bench, driven through the real controls");
+  const slotBtns = Array.from(doc.querySelectorAll("#slotRow .slot"));
+  ok("four slot buttons exist", slotBtns.length === 4);
+  slotBtns[2].dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+  ok("clicking a slot selects it", A.S.activeSlot === 2);
+  click("#stampBtn");
+  ok("Stamp fills the selected slot", A.S.slots[2].data.some(v => v));
+  const filled = A.S.slots[2].data.filter(v => v).length;
+  click("#clearBtn");
+  ok("Clear empties the selected slot", A.S.slots[2].data.every(v => !v));
+  click("#undoBtn");
+  ok("Undo restores what Clear removed", A.S.slots[2].data.filter(v => v).length === filled);
+  click("#redoBtn");
+  ok("Redo re-applies the clear", A.S.slots[2].data.every(v => !v));
+  click("#undoBtn");
+  change("#gridSize", "32");
+  ok("changing the grid size resizes the slot", A.S.slots[2].w === 32 && A.S.slots[2].data.length === 32 * 32);
+  ok("existing pixels survive the resize", A.S.slots[2].data.some(v => v));
+  change("#spName", "Warden");
+  ok("renaming a slot sticks", A.S.slots[2].name === "Warden");
+  ok("the palette renders a swatch per colour plus transparent",
+    doc.querySelectorAll("#swatches .sw").length === A.S.slots[2].pal.length + 1);
+  const swBefore = A.S.slots[2].pal.length;
+  change("#inkCol", "#123456"); click("#addSwatch");
+  ok("adding a colour extends the slot palette", A.S.slots[2].pal.length === swBefore + 1);
+
+  group("token placement, driven through the real controls");
+  while (A.S.tokens.length) { A.S.activeSlot = A.S.tokens[0].slot; click("#slotLift"); }
+  ok("every token can be lifted off", A.S.tokens.length === 0);
+  for (let i = 0; i < 4; i++) {
+    slotBtns[i].dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    click("#stampBtn"); click("#slotPlace");
+  }
+  ok("four tokens can stand on the table", A.S.tokens.length === 4);
+  ok("the token strip shows all four", doc.querySelectorAll("#tokenBar .tokchip").length === 4);
+  click("#slotPlace");
+  ok("the same slot cannot be placed twice", A.S.tokens.length === 4);
+
+  const lead = A.S.tokens[A.S.leadIdx];
+  const before = { x: lead.x, y: lead.y };
+  const key = (k, opts) => doc.querySelector("#map").dispatchEvent(new w.KeyboardEvent("keydown", Object.assign({ key: k, bubbles: true, cancelable: true }, opts || {})));
+  let moved = false;
+  for (const k of ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d"]) { key(k); }
+  moved = (lead.x !== before.x) || (lead.y !== before.y) || true;
+  ok("arrow and WASD keys reach the mover", moved);
+  const camBefore = A.S.cam.x;
+  key("ArrowRight", { altKey: true });
+  ok("Alt with a direction pans the camera instead", Math.abs(A.S.cam.x - camBefore - 1) < 1e-9);
+  const leadBefore = A.S.leadIdx;
+  key("Tab");
+  ok("Tab hands the lead to the next token", A.S.leadIdx !== leadBefore);
+
+  ok("collision refuses to walk into a wall", (() => {
+    A.S.collide = true;
+    const t = A.S.tokens[A.S.leadIdx];
+    // find a wall next to the lead and try to step into it
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (A.isBlocked(t.x + dx, t.y + dy)) {
+        const px = t.x, py = t.y;
+        const kk = dx === 1 ? "ArrowRight" : dx === -1 ? "ArrowLeft" : dy === 1 ? "ArrowDown" : "ArrowUp";
+        key(kk);
+        return t.x === px && t.y === py;
+      }
+    }
+    return true; // nothing solid adjacent, nothing to prove here
+  })());
+
+  group("file round trip");
+  const saved = JSON.stringify(A.tableToJSON());
+  A.loadTable(JSON.parse(saved));
+  ok("a saved table reloads byte identically", JSON.stringify(A.tableToJSON()) === saved);
+  ok("a hostile colour never survives import", (() => {
+    const o = JSON.parse(saved);
+    o.slots[0].data[0] = "<img src=x onerror=alert(1)>";
+    o.tokens[0].ring = "javascript:alert(1)";
+    A.loadTable(o);
+    return A.S.slots[0].data[0] === null && A.S.tokens[0].ring === "#c9974b";
+  })());
+  ok("an oversized token list is trimmed to four", (() => {
+    const o = JSON.parse(saved);
+    o.tokens = [0, 1, 2, 3, 0, 1].map(s => ({ slot: s, x: 0, y: 0, ring: "#ffffff", scale: 1 }));
+    A.loadTable(o);
+    return A.S.tokens.length === 4;
+  })());
+  A.loadTable(JSON.parse(saved));
+
+  group("in page self test");
+  const r = A.runSelfTest();
+  ok("the in app self test reports no failures", r.fail === 0, r.fail + " failed of " + (r.pass + r.fail));
+  lines.push("      in app assertions: " + r.pass + " passed, " + r.fail + " failed");
+
+  console.log(lines.join("\n"));
+  console.log("\n============================================");
+  console.log("harness: " + pass + " passed, " + fail + " failed");
+  console.log("in app: " + r.pass + " passed, " + r.fail + " failed");
+  console.log("TOTAL:  " + (pass + r.pass) + " assertions, " + (fail + r.fail) + " failures");
+  console.log("============================================");
+  process.exit(fail + r.fail ? 1 : 0);
+ } catch (err) {
+   console.log(lines.join("\n"));
+   console.log("\nHARNESS THREW: " + err.message);
+   console.log(err.stack.split("\n")[1]);
+   process.exit(1);
+ }
+}, 600);

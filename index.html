@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<!-- SANDTABLE :: index.html :: v1.1.1 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SANDTABLE - FI-178</title>
+<meta name="description" content="Infinite procedural top-down terrain surface with swappable sets, true one-inch tiles, and a sprite bench.">
+<link rel="stylesheet" href="css/sandtable.css">
+
+</head>
+<body>
+<div id="shell">
+
+  <nav id="rail" aria-label="Instrument controls">
+    <div class="brandbar"><span class="brand">SANDTABLE</span><span class="fi" id="brandFI">FI-178</span></div>
+    <p class="tag">The surface the miniatures stand on.</p>
+
+    <details class="panel" open>
+      <summary>Set</summary>
+      <div class="pbody">
+        <div class="setgrid" id="setGrid" role="group" aria-label="Terrain set"></div>
+        <label class="lab" for="seedIn">Seed</label>
+        <div class="row">
+          <input type="text" id="seedIn" value="OAKUM-1848" autocomplete="off" spellcheck="false" aria-describedby="seedHint">
+          <button class="btn" id="seedRoll" title="New random seed">Roll</button>
+        </div>
+        <p class="hint" id="seedHint">Same seed plus same set gives the same infinite world, every time, on any machine.</p>
+      </div>
+    </details>
+
+    <details class="panel" open>
+      <summary>The standard inch</summary>
+      <div class="pbody">
+        <label class="lab" for="ppiIn">Pixels per inch (CSS)</label>
+        <div class="row">
+          <input type="number" id="ppiIn" min="30" max="400" step="0.1" value="96">
+          <button class="btn" id="ppiReset" title="Back to the 96 px nominal inch">96</button>
+        </div>
+        <input type="range" id="ppiRange" min="40" max="260" step="0.5" value="96" aria-label="Pixels per inch, coarse">
+        <label class="lab" for="calRef">Calibrate against an object</label>
+        <select id="calRef">
+          <option value="3.370">Credit card, long edge (3.370 in)</option>
+          <option value="6.140">US dollar bill, long edge (6.140 in)</option>
+          <option value="2.125">Credit card, short edge (2.125 in)</option>
+          <option value="1.000">Ruler, one inch</option>
+          <option value="6.000">Ruler, six inches</option>
+        </select>
+        <p class="hint">Hold the object against the brass rule below, then drag the rule's slider until the marked span matches it.</p>
+        <label class="lab">Or compute it from the panel</label>
+        <div class="row">
+          <input type="number" id="diagIn" min="3" max="120" step="0.1" placeholder="Diagonal in" style="flex:1 1 70px" aria-label="Screen diagonal in inches">
+          <input type="number" id="resW" min="200" step="1" placeholder="Width px" style="flex:1 1 70px" aria-label="Native width in pixels">
+          <input type="number" id="resH" min="200" step="1" placeholder="Height px" style="flex:1 1 70px" aria-label="Native height in pixels">
+        </div>
+        <button class="btn wide" id="calcPpi">Compute pixels per inch</button>
+        <p class="hint" id="dprHint"></p>
+      </div>
+    </details>
+
+    <details class="panel" open>
+      <summary>View</summary>
+      <div class="pbody">
+        <label class="lab" for="zoomSel">Scale</label>
+        <select id="zoomSel">
+          <option value="0.5">Half inch per tile</option>
+          <option value="0.75">Three quarter inch</option>
+          <option value="1" selected>One inch per tile (true)</option>
+          <option value="1.5">Inch and a half</option>
+          <option value="2">Two inches per tile</option>
+        </select>
+        <label class="chk"><input type="checkbox" id="gridOn" checked><span>Show the tile grid</span></label>
+        <label class="chk"><input type="checkbox" id="atmoOn" checked><span>Set atmosphere (tint and falloff)</span></label>
+        <label class="chk"><input type="checkbox" id="labelOn" checked><span>Name rooms on the surface</span></label>
+        <label class="chk"><input type="checkbox" id="followOn" checked><span>Camera follows the lead token</span></label>
+        <label class="chk"><input type="checkbox" id="collideOn" checked><span>Walls stop the lead token</span></label>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="goOrigin">Go to 0,0</button>
+          <button class="btn" id="goToken">Centre on lead</button>
+        </div>
+        <button class="btn wide" id="pngBtn" style="margin-top:6px">Save this view as PNG</button>
+      </div>
+    </details>
+
+    <details class="panel">
+      <summary>Sprite bench</summary>
+      <div class="pbody benchgrid">
+        <div class="slotrow" id="slotRow" role="group" aria-label="Sprite slots"></div>
+        <div class="row">
+          <button class="btn" id="slotPlace" style="flex:1">Place on table</button>
+          <button class="btn" id="slotLift" style="flex:1">Lift off</button>
+        </div>
+        <label class="lab" for="spName">Slot name</label>
+        <input type="text" id="spName" maxlength="18" autocomplete="off">
+        <div class="row">
+          <label class="lab" for="ringCol" style="margin:0">Ring</label>
+          <input type="color" id="ringCol" value="#c9974b" aria-label="Token ring colour">
+          <label class="lab" for="spScale" style="margin:0">Size</label>
+          <select id="spScale" style="flex:1 1 90px">
+            <option value="0.5">Half tile</option>
+            <option value="1" selected>One tile</option>
+            <option value="2">Two tiles</option>
+            <option value="3">Three tiles</option>
+          </select>
+        </div>
+
+        <canvas id="px" width="512" height="512" aria-label="Sprite drawing grid"></canvas>
+        <div class="row" style="justify-content:space-between">
+          <span class="ruleRead">Grid <b id="gridRead">24 &times; 24</b></span>
+          <select id="gridSize" style="width:auto" aria-label="Sprite grid size">
+            <option value="12">12</option><option value="16">16</option>
+            <option value="24" selected>24</option><option value="32">32</option><option value="48">48</option>
+          </select>
+        </div>
+        <div class="tools" role="group" aria-label="Drawing tools">
+          <button class="btn" data-tool="pen" aria-pressed="true">Pen</button>
+          <button class="btn" data-tool="erase" aria-pressed="false">Erase</button>
+          <button class="btn" data-tool="fill" aria-pressed="false">Fill</button>
+          <button class="btn" data-tool="line" aria-pressed="false">Line</button>
+          <button class="btn" data-tool="rect" aria-pressed="false">Rect</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="mirrorX"><span>Mirror left to right while drawing</span></label>
+        <label class="lab">Palette</label>
+        <div class="swatches" id="swatches" role="group" aria-label="Palette"></div>
+        <div class="row">
+          <input type="color" id="inkCol" value="#c9974b" aria-label="Custom colour">
+          <button class="btn" id="addSwatch" style="flex:1">Add to palette</button>
+        </div>
+        <div class="tools" style="grid-template-columns:repeat(4,1fr)">
+          <button class="btn" id="undoBtn">Undo</button>
+          <button class="btn" id="redoBtn">Redo</button>
+          <button class="btn" id="clearBtn">Clear</button>
+          <button class="btn" id="stampBtn" title="Fill the slot with a set-appropriate starter figure">Stamp</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="panel">
+      <summary>Table</summary>
+      <div class="pbody">
+        <button class="btn wide" id="saveBtn">Save table file</button>
+        <button class="btn wide" id="loadBtn" style="margin-top:6px">Open table file</button>
+        <input type="file" id="fileIn" accept="application/json,.json,.sandtable" class="sr" aria-label="Open table file">
+        <label class="lab" for="themeSel">Instrument theme</label>
+        <select id="themeSel">
+          <option value="night" selected>Night</option>
+          <option value="day">Daylight</option>
+          <option value="hc">High contrast</option>
+        </select>
+        <label class="chk" style="margin-top:8px"><input type="checkbox" id="debugOn"><span>Debug logging</span></label>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="testBtn" style="flex:1">Self test</button>
+          <button class="btn" id="aboutBtn" style="flex:1">About</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="panel">
+      <summary>Sets on file</summary>
+      <div class="pbody" id="setDoc"></div>
+    </details>
+  </nav>
+
+  <main id="stage">
+    <canvas id="map" tabindex="0" aria-label="Terrain surface. Arrow keys or W A S D move the lead token. Drag to pan."></canvas>
+    <div class="cartouche" aria-live="polite">
+      <div class="place" id="placeName">&mdash;</div>
+      <div class="sub" id="placeSub">&mdash;</div>
+    </div>
+    <div class="lamps">
+      <span class="lamp" id="lampInch"><b></b><span id="lampInchTxt">true inch</span></span>
+      <span class="lamp" id="lampSet"><b></b><span id="lampSetTxt">set</span></span>
+    </div>
+    <div class="tokenbar" id="tokenBar" role="group" aria-label="Placed tokens"></div>
+    <button class="btn" id="railToggle" aria-expanded="false" aria-controls="rail">Panel</button>
+  </main>
+
+  <div id="ruleStrip">
+    <div class="rw">
+      <span class="ruleRead">The standard inch</span>
+      <div id="ruleWrap"><canvas id="ruleCv" aria-label="Calibration rule. Drag to set the on-screen inch."></canvas></div>
+      <span class="ruleRead" id="ruleRead">&mdash;</span>
+    </div>
+  </div>
+</div>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="dlg">
+  <div class="dhead"><h2 id="dlgTitle">Panel</h2><button class="btn" id="dlgClose">Close</button></div>
+  <div class="dbody" id="dlgBody"></div>
+</dialog>
+
+<!-- Classic scripts in dependency order, deliberately NOT ES modules:
+     under file:// the origin is null and every import is a blocked
+     cross origin fetch. Load order IS the dependency graph. -->
+<script src="js/core/ns.js"></script>
+<script src="js/sets/registry.js"></script>
+<script src="js/world/generate.js"></script>
+<script src="js/sets/crypt.js"></script>
+<script src="js/sets/hull.js"></script>
+<script src="js/sets/holloway.js"></script>
+<script src="js/sets/boneyard.js"></script>
+<script src="js/sets/galleria.js"></script>
+<script src="js/sets/blacksite.js"></script>
+<script src="js/render/surface.js"></script>
+<script src="js/sprite/bench.js"></script>
+<script src="js/ui/wire.js"></script>
+<script src="js/test/selftest.js"></script>
+</body>
+</html>

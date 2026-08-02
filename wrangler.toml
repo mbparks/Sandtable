@@ -1,0 +1,7 @@
+# Cloudflare Pages. The repo root IS the app, so the whole tree is the asset
+# directory. `name` must match the Pages project name exactly.
+name = "sandtable"
+compatibility_date = "2026-08-02"
+
+[assets]
+directory = "./"
