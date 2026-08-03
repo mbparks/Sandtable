@@ -5,6 +5,110 @@ All notable changes to SANDTABLE. Versions are the ones stamped in every file's
 
 ---
 
+## 1.3.0
+
+### Added
+
+- **An object library per set.** A new **Objects** panel places any of the
+  set's own props onto any tile by hand. The art already existed, 104 pieces
+  across the six sets, so the library is themed per set with nothing new drawn
+  and a seventh set gets one the moment its props are written.
+  - Objects are keyed by **set**, so a crypt sarcophagus does not turn up in
+    the mall at the same coordinate.
+  - Objects live **outside the chunk**, because a chunk is thrown away and
+    regenerated freely and anything the cache can lose is the wrong home for
+    something a person put there on purpose.
+  - A solid placed object blocks movement exactly as a generated one does.
+  - A drag still pans while the tool is armed, so a smear across the map does
+    not scatter furniture behind it.
+- **A footing outline.** One bright line along every boundary between a tile
+  you can stand on and one you cannot, on by default, in the View panel. It
+  reads the collision check rather than the tile kind, so solid furniture in a
+  doorway shows up as the wall it functionally is.
+- **Full screen with no menus**, on the **F** key or a button in View. The rail
+  and the calibration strip both go. **F** or **Escape** brings them back and a
+  corner Exit control means the mode is never a trap. Real full screen is
+  requested too but allowed to fail, since some browsers refuse it from
+  `file://`, and the mode has to work when it does.
+- Eight self test assertions over placed objects and eleven harness assertions
+  driving the new controls, including that footing has a boundary to draw in
+  every set and that placed objects survive a chunk cache flush.
+
+### Changed
+
+- **Table files are schema 2**, carrying `objects` and the footing setting.
+  Schema 1 still loads: an older file simply has no objects, which is what it
+  meant.
+
+### Fixed
+
+- **A prototype hole in object import.** The check for "does this set contain
+  this prop" was a truthiness test, and `__proto__`, `constructor` and
+  `toString` are all truthy on any plain object, so a crafted file could name a
+  prop nobody wrote. Lookups now use `hasOwnProperty`, and the self test feeds
+  exactly that string through the importer.
+
+**145 assertions, zero failures.**
+
+### The measurement behind the footing outline
+
+Floor against wall, every set, before any of this was built:
+
+| Set | floor vs wall | floor vs wall face |
+|---|---|---|
+| BONEYARD | 1.21:1 | 1.09:1 |
+| GALLERIA | 1.25:1 | 1.01:1 |
+| HOLLOWAY | 1.30:1 | 1.72:1 |
+| BLACKSITE | 1.22:1 | 1.70:1 |
+| HULL | 1.35:1 | 1.92:1 |
+| CRYPT | 1.46:1 | 2.02:1 |
+
+HOLLOWAY was the one reported, and it is not the worst number. It is the worst
+*experience*, because BONEYARD and GALLERIA carry geometric cues (buildings on
+open ground, storefronts on a bright concourse) and HOLLOWAY is rooms and
+corridors in uniform brown. Repainting one set would have answered the report
+and left the other five flat.
+
+---
+
+## 1.2.0
+
+### Added
+
+- **Twelve default sprites** in `js/sprite/library.js`, with a **Start from a
+  figure** picker in the sprite bench. Four for a party, one for the mood of
+  each set, and two that are not people. Loading one resizes the slot to the
+  sprite's grid, puts the sprite's own colours at the front of the palette, and
+  is a normal undo step, so it can be taken back like any other edit.
+- Sprites are character grids with a colour key rather than packed pixel data,
+  so one is readable in a diff and editable in a text editor with nothing
+  running. Adding a thirteenth is one object; the picker builds itself from the
+  data.
+- Eight self test assertions over the library: every sprite decodes, ids are
+  unique, every grid is rectangular and square and on an offered grid size,
+  every key is actually used, no figure fills both its top and bottom rows, a
+  load is undoable, the sprite's colours reach the front of the palette, and an
+  unknown id is refused rather than clearing the slot.
+- `tools/render-sprites.js` draws a contact sheet of all twelve into
+  `docs/plates/sprites.png`.
+- **The in-page self test now returns its failing lines**, not just counts, so
+  the harness can name what broke instead of reporting "1 failed of 59" and
+  sending you back into the app to find out which one.
+
+### Changed
+
+- **Sprite grid characters are case sensitive.** The first draft fell back to
+  the lowercase key when a character was not found, which meant a stray capital
+  silently drew a colour nobody chose. Two sprites had exactly that. An alias is
+  a way for a typo to never report itself.
+- Two unused palette keys were removed after the "every key is actually used"
+  assertion caught them. They were leftovers from an edit, and the honest fix
+  was to delete them rather than invent pixels to justify them.
+
+**126 assertions, zero failures.**
+
+---
+
 ## 1.1.1
 
 Name and number confirmed: **SANDTABLE, FI-178**.

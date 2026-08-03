@@ -1,7 +1,7 @@
 # SANDTABLE
 
 **Field Instrument FI-178**
-Version 1.1.1
+Version 1.3.0
 
 An infinitely procedural top-down terrain surface with swappable theme sets, true one-inch tiles, and a four-slot sprite bench.
 
@@ -26,6 +26,7 @@ index.html                 markup and the script manifest
 css/sandtable.css          themes, tokens, drawn controls
 js/core/ns.js              constants, hashing, RNG, shared state, guarded storage
 js/sets/registry.js        registerSet, the set list, lookup
+js/world/objects.js        the hand-placed object layer, kept outside the chunk
 js/world/generate.js       layout families, chunks, gates, connectivity, repair
 js/sets/crypt.js           dungeon
 js/sets/hull.js            starship
@@ -35,10 +36,12 @@ js/sets/galleria.js        1990s mall
 js/sets/blacksite.js       post-apocalyptic military science laboratory
 js/render/surface.js       patterns, props, tokens, atmosphere, the brass rule
 js/sprite/bench.js         slots, pixel editor, figure stamps, placement
+js/sprite/library.js       the twelve default figures, as character grids
 js/ui/wire.js              controls, pointer and keyboard input, files, export
 js/test/selftest.js        the in-page suite, the About panel, boot
 tools/harness.js           headless suite (jsdom), not shipped to the browser
 tools/render-plates.js     node-canvas review renderer, writes docs/plates/
+tools/render-sprites.js    contact sheet of every default figure
 tools/split-from-parts.py  the generator that produced this tree, kept for record
 docs/plates/               one rendered plate per set, reviewed by eye
 .github/workflows/         CI: the harness plus three runs-from-disk greps
@@ -65,6 +68,10 @@ If SANDTABLE is ever served rather than opened, ES modules become a change to th
 - **Six sets, one engine.** Each in its own file.
 - **True one-inch tiles.** Calibrated against a real object, not assumed.
 - **A sprite bench.** Four slots, a pixel editor with pen, eraser, fill, line, rectangle, mirror, undo and redo, per-slot palettes, and grids from 12 to 48 pixels square.
+- **Twelve default figures** to start from, none of them locked.
+- **An object library per set**, placed by hand onto any tile.
+- **A footing outline** so you can see at a glance where you can stand.
+- **Full screen with no menus**, on the F key.
 - **Four tokens on the table.** Drag them, drive the lead one with the keyboard, let the camera follow it, let walls stop it.
 
 ---
@@ -130,6 +137,116 @@ The **Sets on file** panel lists what is installed, with layout, room count and 
 
 ---
 
+## Where you can stand
+
+Palettes carry a set's mood, and a mood is a poor way to answer "can I walk
+there". HOLLOWAY is brown furniture in a brown room and reads worst, but the
+measurement says every set is flat: floor against wall runs between 1.09:1 and
+2.02:1, and no repaint fixes all six at once without flattening the six moods
+that make them different places.
+
+So the answer is drawn rather than implied. **Outline what you can stand on**
+in the View panel, on by default, strokes one bright line along every boundary
+between a tile you can stand on and one you cannot. It reads the collision
+check rather than the tile kind, so a solid sideboard dropped in a doorway
+shows up as the wall it functionally is, and so does an object you placed
+yourself.
+
+Turn it off for a clean picture once you know the room.
+
+---
+
+## Objects
+
+Every set already carries a dictionary of props drawn for its own world:
+sarcophagi and braziers in CRYPT, cryopods and consoles in HULL, settees and
+candelabra in HOLLOWAY, 104 across the six. The generator uses them to furnish
+rooms. The **Objects** panel lets you place the same pieces by hand, which is
+why the library is themed per set without one new vector being drawn for it,
+and why a seventh set arrives with a full object library the moment its props
+are written.
+
+Pick one from the grid, click the surface. **Remove** takes one off, **Done
+placing** puts the pointer back to normal. A drag still pans, so an accidental
+smear across the map does not scatter furniture behind it.
+
+Two rules shape the data:
+
+- **Objects are keyed by set.** A sarcophagus in the crypt has no business
+  appearing in the mall at the same coordinate, and switching sets and back
+  finds your work where you left it.
+- **Objects live outside the chunk.** A chunk is a pure function of seed, set
+  and coordinate and is thrown away and regenerated freely, so anything the
+  cache can lose is the wrong home for something a person put there on purpose.
+
+A solid object blocks movement exactly as a generated one does, and the footing
+outline picks it up without knowing it was hand placed.
+
+---
+
+## Full screen
+
+**Full screen, no menus** in the View panel, or the **F** key. The rail and the
+calibration strip both go and the surface takes the whole window. **F** or
+**Escape** brings them back, and a small Exit control sits in the corner so the
+mode is never a trap.
+
+Real full screen is requested as well, but it is allowed to fail: some browsers
+refuse it from `file://` or without a gesture they recognise, and the mode still
+has to work when it does. The class is what hides the chrome and full screen is
+a bonus. Calibration is untouched either way, so a tile is still a true inch
+when the menus come back.
+
+---
+
+## The default figures
+
+Pick one from **Start from a figure** in the sprite bench and press Load. It
+lands in the active slot on its own grid with its own colours at the front of
+the palette, and from that moment it is yours: every pixel is editable with the
+same tools as anything drawn from scratch, the load is a normal undo step, and
+nothing refers back to the original.
+
+Four for a party (Adventurer, Knight, Mage, Ranger), one for the mood of each
+set (Skeleton, Crew, Ghost, Gunslinger, Shopper, Hazmat), and two that are not
+people (Hound, Blank marker).
+
+They are stored as character grids rather than packed pixels:
+
+```js
+{
+  id: "knight", name: "Knight", group: "Party",
+  note: "Helmed, shield on the left arm.",
+  pal: { m: "#8d94a0", d: "#5b6270", s: "#d8b48c", c: "#4a5a7a", r: "#b03a3a", b: "#33281c" },
+  rows: [
+    "................",
+    ".....mmmmmm.....",
+    "....mmmmmmmm....",
+    "....mdssssdm....",
+    /* ... */
+  ]
+}
+```
+
+A dot is transparent and every other character is a key into `pal`. **Characters
+are case sensitive**, because an alias is a way for a typo to draw the wrong
+colour and never report itself. The format was chosen so a sprite is readable
+in a diff and editable in a text editor with nothing running, which is the same
+argument that made the terrain sets data rather than code.
+
+The self test decodes all twelve at boot and checks that every grid is
+rectangular and square, that every character has a key, that every key is
+actually used, that no figure fills its top and bottom rows (a figure with no
+margin reads as a filled tile rather than something standing on one), and that a
+load is undoable. `node tools/render-sprites.js` draws the contact sheet in
+`docs/plates/sprites.png`, because none of those checks can tell you a figure
+looks like a bag of laundry.
+
+Adding a thirteenth is one object in `js/sprite/library.js`. The select builds
+itself from the data.
+
+---
+
 ## Layout families
 
 | Family | Used by | Shape |
@@ -166,9 +283,9 @@ Calibration, seed, set and theme are also mirrored into `localStorage` as a conv
 
 ## Verification
 
-Press **Self test** in the Table panel: 50 assertions run in the page against the live app, covering hashing, the random number generator, every set definition, chunk determinism across all six sets, gate agreement from both sides, the spanning tree property, on-foot reachability of every block in a five by five region in every set, the furniture repair pass, movement, the sprite tools, calibration arithmetic, file round trip, hostile import, and colour contrast in all three themes.
+Press **Self test** in the Table panel: 67 assertions run in the page against the live app, covering hashing, the random number generator, every set definition, chunk determinism across all six sets, gate agreement from both sides, the spanning tree property, on-foot reachability of every block in a five by five region in every set, the furniture repair pass, movement, the sprite tools, calibration arithmetic, file round trip, hostile import, and colour contrast in all three themes.
 
-`cd tools && npm install && npm test` adds 67 more. It loads `index.html` from a real `file://` URL with jsdom's resource loader, the way a browser does, and drives the actual controls: every set card, every toggle, the seed field, the calibration calculator, the scale select, all four slot buttons, stamp, clear, undo, redo, resize, rename, the palette, placement, lift, keyboard movement, collision, and a save and reload round trip.
+`cd tools && npm install && npm test` adds 78 more. It loads `index.html` from a real `file://` URL with jsdom's resource loader, the way a browser does, and drives the actual controls: every set card, every toggle, the seed field, the calibration calculator, the scale select, all four slot buttons, stamp, clear, undo, redo, resize, rename, the palette, placement, lift, keyboard movement, collision, and a save and reload round trip.
 
 Six of its checks exist only because this is a multi-file project:
 
@@ -179,7 +296,7 @@ Six of its checks exist only because this is a multi-file project:
 - nothing a module publishes is missing from the namespace at boot
 - every file carries its own version marker
 
-**117 assertions, zero failures at v1.1.1.**
+**145 assertions, zero failures at v1.3.0.**
 
 Worst contrast pair across all three themes and all four surface tokens is 4.53:1 against a 4.5:1 floor.
 

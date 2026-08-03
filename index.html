@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SANDTABLE :: index.html :: v1.1.1 -->
+<!-- SANDTABLE :: index.html :: v1.3.0 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -74,10 +74,12 @@
         <label class="chk"><input type="checkbox" id="labelOn" checked><span>Name rooms on the surface</span></label>
         <label class="chk"><input type="checkbox" id="followOn" checked><span>Camera follows the lead token</span></label>
         <label class="chk"><input type="checkbox" id="collideOn" checked><span>Walls stop the lead token</span></label>
+        <label class="chk"><input type="checkbox" id="footingOn" checked><span>Outline what you can stand on</span></label>
         <div class="row" style="margin-top:12px">
           <button class="btn" id="goOrigin">Go to 0,0</button>
           <button class="btn" id="goToken">Centre on lead</button>
         </div>
+        <button class="btn wide" id="fullBtn" style="margin-top:6px">Full screen, no menus (F)</button>
         <button class="btn wide" id="pngBtn" style="margin-top:6px">Save this view as PNG</button>
       </div>
     </details>
@@ -103,6 +105,13 @@
             <option value="3">Three tiles</option>
           </select>
         </div>
+
+        <label class="lab" for="spriteSel">Start from a figure</label>
+        <div class="row">
+          <select id="spriteSel" style="flex:1 1 auto" aria-label="Default sprite library"></select>
+          <button class="btn" id="spriteLoad">Load</button>
+        </div>
+        <p class="hint" id="spriteNote"></p>
 
         <canvas id="px" width="512" height="512" aria-label="Sprite drawing grid"></canvas>
         <div class="row" style="justify-content:space-between">
@@ -131,6 +140,22 @@
           <button class="btn" id="redoBtn">Redo</button>
           <button class="btn" id="clearBtn">Clear</button>
           <button class="btn" id="stampBtn" title="Fill the slot with a set-appropriate starter figure">Stamp</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="panel">
+      <summary>Objects</summary>
+      <div class="pbody">
+        <p class="hint">Every object here is drawn for the set you are in. Pick one, then click the surface to put it down.</p>
+        <div class="row">
+          <button class="btn" id="objErase" aria-pressed="false" style="flex:1">Remove</button>
+          <button class="btn" id="objOff" aria-pressed="true" style="flex:1">Done placing</button>
+        </div>
+        <div class="objgrid" id="objGrid" role="group" aria-label="Object library"></div>
+        <div class="row" style="margin-top:8px">
+          <span class="ruleRead" style="flex:1">Placed here <b id="objCount">0</b></span>
+          <button class="btn" id="objClear">Clear this set</button>
         </div>
       </div>
     </details>
@@ -184,6 +209,7 @@
   </div>
 </div>
 
+<button class="btn" id="fullExit" hidden>Exit full screen</button>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <dialog id="dlg">
@@ -196,6 +222,7 @@
      cross origin fetch. Load order IS the dependency graph. -->
 <script src="js/core/ns.js"></script>
 <script src="js/sets/registry.js"></script>
+<script src="js/world/objects.js"></script>
 <script src="js/world/generate.js"></script>
 <script src="js/sets/crypt.js"></script>
 <script src="js/sets/hull.js"></script>
@@ -205,6 +232,7 @@
 <script src="js/sets/blacksite.js"></script>
 <script src="js/render/surface.js"></script>
 <script src="js/sprite/bench.js"></script>
+<script src="js/sprite/library.js"></script>
 <script src="js/ui/wire.js"></script>
 <script src="js/test/selftest.js"></script>
 </body>
