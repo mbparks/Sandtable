@@ -1,7 +1,7 @@
-/* SANDTABLE :: js/sets/blacksite.js :: v1.3.1 */
+/* SANDTABLE :: js/sets/blacksite.js :: v1.3.2 */
 (function (ST) {
 "use strict";
-ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/sets/blacksite.js"] = "1.3.1";
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/sets/blacksite.js"] = "1.3.2";
 const { registerSet } = ST;
 
 registerSet({

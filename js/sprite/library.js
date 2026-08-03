@@ -1,7 +1,7 @@
-/* SANDTABLE :: js/sprite/library.js :: v1.3.1 */
+/* SANDTABLE :: js/sprite/library.js :: v1.3.2 */
 (function (ST) {
 "use strict";
-ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/sprite/library.js"] = "1.3.1";
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/sprite/library.js"] = "1.3.2";
 const { DEFAULT_PAL, S, pushUndo, slotChanged, toast } = ST;
 
 /* ============================================================================

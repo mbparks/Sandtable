@@ -1,7 +1,7 @@
-/* SANDTABLE :: js/test/selftest.js :: v1.3.1 */
+/* SANDTABLE :: js/test/selftest.js :: v1.3.2 */
 (function (ST) {
 "use strict";
-ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/test/selftest.js"] = "1.3.1";
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/test/selftest.js"] = "1.3.2";
 const { $, APP, CHUNK, SPRITES, objAt, objCatalogue, placeObject, removeObject, clearObjects, sanitizeObjects, drawFooting, decodeSprite, loadSprite, spriteById, doUndo, slotChanged, DIRS4, IX, LAYOUTS, MAXTOK, S, SETS, SOLID, Store, T, VERSION, applyTheme, bindUI, chunkParentEdge, col, cv, dlog, drawPx, drawRule, edgeGate, findOpen, floodFill, generateChunk, getChunk, hash32, inChunk, initSlots, invalidateWorld, isBlocked, lineInto, loadTable, paintSetDoc, paintSetGrid, paintSlotThumbs, paintTokenBar, placeActive, placeName, rectInto, registerSet, render, resizeCanvas, rngFrom, safeHex, setById, setPPI, setSeed, setZoom, stampFigure, strHash, syncSlotControls, tableToJSON, tileAt, tilePx, updateCartouche, updateLamps, updateRuleRead } = ST;
 
 /* ============================================================================
@@ -544,11 +544,25 @@ function showAbout() {
    all agree with each other. A disagreement says so on screen rather than
    leaving somebody staring at an empty panel. */
 function checkModuleVersions() {
-  const want = Array.from(document.querySelectorAll("script[src]")).map(s => s.getAttribute("src"));
+  /* Only scripts this project put in the markup are ours to have an opinion
+     about. A page can acquire other script tags without asking: a host can
+     inject an analytics beacon at the edge, an extension can add one in the
+     browser, a bookmarklet can add one on purpose. The first draft of this
+     check queried every script[src] on the page and duly reported a Cloudflare
+     beacon as a stale copy of a SANDTABLE module, which is a false alarm that
+     costs somebody a cache clear and their afternoon.
+
+     The data-fi attribute in the manifest is what makes a script ours. Nothing
+     else is inspected, and nothing else is complained about. */
+  const want = Array.from(document.querySelectorAll("script[data-fi][src]")).map(s => s.getAttribute("src"));
   const got = ST.moduleVersions || {};
   const missing = want.filter(p => !(p in got));
   const stale = want.filter(p => (p in got) && got[p] !== VERSION);
-  return { want, missing, stale, ok: !missing.length && !stale.length };
+  // Anything else on the page is worth a debug line and nothing more.
+  const foreign = Array.from(document.querySelectorAll("script[src]"))
+    .filter(s => !s.hasAttribute("data-fi")).map(s => s.getAttribute("src"));
+  if (foreign.length) dlog("scripts on the page that are not ours:", foreign);
+  return { want, missing, stale, foreign, ok: !missing.length && !stale.length };
 }
 
 function reportModuleVersions() {

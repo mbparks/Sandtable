@@ -1,7 +1,7 @@
-/* SANDTABLE :: js/render/surface.js :: v1.3.1 */
+/* SANDTABLE :: js/render/surface.js :: v1.3.2 */
 (function (ST) {
 "use strict";
-ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/render/surface.js"] = "1.3.1";
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/render/surface.js"] = "1.3.2";
 const { $, CHUNK, DIRS4, objAt, S, T, clamp, floorDiv, getChunk, hash32, isBlocked, setById, tileAt } = ST;
 
 /* ============================================================================

@@ -138,13 +138,13 @@ setTimeout(() => {
     return bad.length === 0;
   })());
   ok("every script the markup asks for exists on disk", (() => {
-    const want = Array.from(indexHtml.matchAll(/<script src="([^"]+)"/g)).map(m => m[1]);
+    const want = Array.from(indexHtml.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)).map(m => m[1]);
     const missing = want.filter(r => !fs.existsSync(path.join(ROOT, r)));
     if (missing.length) lines.push("      missing: " + missing.join(","));
     return want.length > 0 && missing.length === 0;
   })());
   ok("every script on disk is asked for by the markup", (() => {
-    const want = new Set(Array.from(indexHtml.matchAll(/<script src="([^"]+)"/g)).map(m => m[1]));
+    const want = new Set(Array.from(indexHtml.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)).map(m => m[1]));
     const orphan = SOURCES.filter(s => /^js\//.test(s.rel)).map(s => s.rel).filter(r => !want.has(r));
     if (orphan.length) lines.push("      orphans: " + orphan.join(","));
     return orphan.length === 0;
@@ -453,6 +453,21 @@ setTimeout(() => {
     A.moduleVersions["js/ui/wire.js"] = keep;
     A.reportModuleVersions();
     return fired && bar.hidden === true;
+  })());
+
+  ok("a script the project did not put there is not mistaken for a stale module", (() => {
+    /* A host can inject an analytics beacon at the edge and an extension can
+       inject anything at all. Neither is a SANDTABLE module and neither may
+       raise the stale banner. */
+    const foreign = w.document.createElement("script");
+    foreign.setAttribute("src", "https://example.invalid/beacon.min.js/v451322");
+    w.document.body.appendChild(foreign);
+    const r = A.reportModuleVersions();
+    const quiet = r.ok === true && doc.querySelector("#stalebar").hidden === true
+      && r.foreign.indexOf("https://example.invalid/beacon.min.js/v451322") >= 0;
+    foreign.remove();
+    A.reportModuleVersions();
+    return quiet;
   })());
 
   group("file round trip");

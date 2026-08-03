@@ -5,6 +5,38 @@ All notable changes to SANDTABLE. Versions are the ones stamped in every file's
 
 ---
 
+## 1.3.2
+
+The stale file check from 1.3.1 raised a false alarm on a hosted copy, naming a
+Cloudflare analytics beacon as a stale SANDTABLE module. That cost somebody a
+cache clear on both the browser and the CDN, for nothing.
+
+### Fixed
+
+- **The check now only inspects scripts the project put in the markup.** They
+  carry a `data-fi` attribute and nothing else is looked at. A page can acquire
+  script tags without being asked: a host can inject a beacon at the edge, an
+  extension can inject one in the browser, a bookmarklet can inject one on
+  purpose. None of those is a SANDTABLE module and none of them may raise the
+  banner.
+- Anything else on the page is now reported to the debug log and nowhere else,
+  so the information is still available without being an alarm.
+
+### Added, testing
+
+- A script the project did not put there is not mistaken for a stale module:
+  the harness injects a foreign script tag and checks the banner stays down and
+  the beacon shows up under `foreign` instead.
+
+**154 assertions, zero failures.**
+
+The 1.3.1 note about a detector that never fires being indistinguishable from no
+detector has a matching half, learned here: a detector that fires on things it
+does not understand is worse than no detector, because it sends people to fix
+something that was never broken.
+
+---
+
 ## 1.3.1
 
 Reported: the Objects panel was empty in the browser. It was not empty in the

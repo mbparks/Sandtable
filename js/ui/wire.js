@@ -1,7 +1,7 @@
-/* SANDTABLE :: js/ui/wire.js :: v1.3.1 */
+/* SANDTABLE :: js/ui/wire.js :: v1.3.2 */
 (function (ST) {
 "use strict";
-ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/ui/wire.js"] = "1.3.1";
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/ui/wire.js"] = "1.3.2";
 const { $, $$, APP, SPRITES, sanitizeObjects, clearObjects, drawProp, objAt, objCatalogue, objectCount, placeObject, removeObject, loadSprite, spriteById, CHUNK, DEFAULT_PAL, DPR, MAXTOK, PEN, S, SETS, Store, VERSION, VH, clamp, cv, dlog, doRedo, doUndo, drawPx, drawRule, findOpen, floodFill, floorDiv, invalidateWorld, isBlocked, leadToken, liftActive, lineInto, markDirty, moveLead, placeActive, placeName, pushUndo, pxCell, pxCv, rectInto, resizeCanvas, ruleCv, ruleSet, setById, setPixel, slotCanvas, slotChanged, stampFigure, strHash, tilePx, toast } = ST;
 
 /* ============================================================================

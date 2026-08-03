@@ -1,7 +1,7 @@
-/* SANDTABLE :: js/core/ns.js :: v1.3.1 */
+/* SANDTABLE :: js/core/ns.js :: v1.3.2 */
 (function (ST) {
 "use strict";
-ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/core/ns.js"] = "1.3.1";
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/core/ns.js"] = "1.3.2";
 
 /* ============================================================================
    SANDTABLE :: FI-178
@@ -16,7 +16,7 @@ ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/core/ns.js"] 
    asset budget for this file is zero bytes of binary. Provenance: original.
    ========================================================================== */
 "use strict";
-const VERSION = "1.3.1";
+const VERSION = "1.3.2";
 const APP = "SANDTABLE";
 
 /* ---------------------------------------------------------------- helpers */

@@ -1,7 +1,7 @@
-/* SANDTABLE :: js/world/generate.js :: v1.3.1 */
+/* SANDTABLE :: js/world/generate.js :: v1.3.2 */
 (function (ST) {
 "use strict";
-ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/world/generate.js"] = "1.3.1";
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/world/generate.js"] = "1.3.2";
 const { objAt, CHUNK, LAYOUTS, S, SOLID, T, clamp, floorDiv, hash32, mod, rngFrom, setById, strHash } = ST;
 
 /* ============================================================================
