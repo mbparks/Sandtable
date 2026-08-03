@@ -1,7 +1,8 @@
-/* SANDTABLE :: js/ui/wire.js :: v1.1.1 */
+/* SANDTABLE :: js/ui/wire.js :: v1.3.1 */
 (function (ST) {
 "use strict";
-const { $, $$, APP, CHUNK, DEFAULT_PAL, DPR, MAXTOK, PEN, S, SETS, Store, VERSION, VH, clamp, cv, dlog, doRedo, doUndo, drawPx, drawRule, findOpen, floodFill, floorDiv, invalidateWorld, isBlocked, leadToken, liftActive, lineInto, markDirty, moveLead, placeActive, placeName, pushUndo, pxCell, pxCv, rectInto, resizeCanvas, ruleCv, ruleSet, setById, setPixel, slotCanvas, slotChanged, stampFigure, strHash, tilePx, toast } = ST;
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/ui/wire.js"] = "1.3.1";
+const { $, $$, APP, SPRITES, sanitizeObjects, clearObjects, drawProp, objAt, objCatalogue, objectCount, placeObject, removeObject, loadSprite, spriteById, CHUNK, DEFAULT_PAL, DPR, MAXTOK, PEN, S, SETS, Store, VERSION, VH, clamp, cv, dlog, doRedo, doUndo, drawPx, drawRule, findOpen, floodFill, floorDiv, invalidateWorld, isBlocked, leadToken, liftActive, lineInto, markDirty, moveLead, placeActive, placeName, pushUndo, pxCell, pxCv, rectInto, resizeCanvas, ruleCv, ruleSet, setById, setPixel, slotCanvas, slotChanged, stampFigure, strHash, tilePx, toast } = ST;
 
 /* ============================================================================
    THE PANEL
@@ -32,6 +33,8 @@ function selectSet(id) {
   $("#lampSetTxt").textContent = st.name;
   document.title = "SANDTABLE :: " + st.name;
   for (const tk of S.tokens) { const p = findOpen(tk.x, tk.y); tk.x = p[0]; tk.y = p[1]; }
+  S.objTool = null;
+  paintObjGrid();
   paintSetDoc(); markDirty(); updateCartouche();
   Store.set("set", id);
 }
@@ -80,7 +83,7 @@ function updateLamps() {
 }
 
 /* ------------------------------------------------------------------ camera */
-let pan = null, tokDrag = null;
+let pan = null, tokDrag = null, objPress = null;
 
 function screenToTile(cx, cy) {
   const r = cv.getBoundingClientRect();
@@ -97,6 +100,12 @@ function hitToken(cx, cy) {
 }
 cv.addEventListener("pointerdown", (e) => {
   cv.focus();
+  if (S.objTool) {
+    // Placing takes the click, but a drag still pans: the press only commits
+    // if the pointer has not travelled by the time it comes up.
+    const [wx, wy] = screenToTile(e.clientX, e.clientY);
+    objPress = { x: Math.floor(wx), y: Math.floor(wy), sx: e.clientX, sy: e.clientY };
+  }
   const hit = hitToken(e.clientX, e.clientY);
   cv.setPointerCapture(e.pointerId);
   if (hit >= 0) {
@@ -122,6 +131,18 @@ cv.addEventListener("pointermove", (e) => {
   }
 });
 function endPointer(e) {
+  if (objPress) {
+    const moved = e && (Math.abs(e.clientX - objPress.sx) > 4 || Math.abs(e.clientY - objPress.sy) > 4);
+    if (!moved) {
+      if (S.objTool === "erase") {
+        if (!removeObject(objPress.x, objPress.y)) toast("Nothing placed there");
+      } else if (S.objTool) {
+        placeObject(objPress.x, objPress.y, S.objTool);
+      }
+      paintObjState(); markDirty();
+    }
+    objPress = null;
+  }
   if (tokDrag) {
     const t = S.tokens[tokDrag.i];
     if (S.collide && isBlocked(t.x, t.y)) { const p = findOpen(t.x, t.y); t.x = p[0]; t.y = p[1]; }
@@ -148,6 +169,8 @@ function setZoom(z) {
 
 cv.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
+  if (k === "f" && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleNoMenus(); e.preventDefault(); return; }
+  if (k === "escape" && document.body.classList.contains("nomenus")) { setNoMenus(false); e.preventDefault(); return; }
   const step = e.shiftKey ? 5 : 1;
   let dx = 0, dy = 0;
   if (k === "arrowup" || k === "w") dy = -1;
@@ -215,6 +238,93 @@ function syncSlotControls() {
   const tk = S.tokens.find(t => t.slot === S.activeSlot);
   if (tk) { $("#ringCol").value = tk.ring; $("#spScale").value = String(tk.scale); }
 }
+/* The library select is built from the data rather than typed into the markup,
+   so a thirteenth sprite is one object in js/sprite/library.js and nothing else. */
+/* The object grid is built from the current set's own prop dictionary, so it is
+   themed per set with no separate catalogue to keep in step, and a seventh set
+   gets a full object library the moment its props are written. */
+/* The menus go away and the surface takes the whole window. Real full screen is
+   requested as well, but it is allowed to fail: some browsers refuse it from
+   file:// or without a gesture they recognise, and the mode still has to work
+   when it does. The class is what hides the chrome; fullscreen is a bonus. */
+function setNoMenus(on) {
+  document.body.classList.toggle("nomenus", !!on);
+  $("#fullExit").hidden = !on;
+  $("#fullBtn").setAttribute("aria-pressed", String(!!on));
+  if (on) {
+    const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+    if (p && p.catch) p.catch(() => {});
+    toast("Menus hidden. Press F or Escape to bring them back.");
+  } else if (document.fullscreenElement && document.exitFullscreen) {
+    const p = document.exitFullscreen();
+    if (p && p.catch) p.catch(() => {});
+  }
+  resizeCanvas(); drawRule(); markDirty();
+  cv.focus();
+}
+function toggleNoMenus() { setNoMenus(!document.body.classList.contains("nomenus")); }
+
+function paintObjGrid() {
+  const wrap = $("#objGrid");
+  wrap.textContent = "";
+  const set = setById(S.setId);
+  for (const it of objCatalogue()) {
+    const b = document.createElement("button");
+    b.className = "objbtn";
+    b.type = "button";
+    b.dataset.obj = it.id;
+    b.setAttribute("aria-pressed", String(S.objTool === it.id));
+    b.title = it.name + (it.solid ? ", solid" : "");
+    const c = document.createElement("canvas");
+    c.width = c.height = 40;
+    const g = c.getContext("2d");
+    if (g) { try { drawProp(g, 0, 0, 40, set.props[it.id], set.pal, 0, 0); } catch (err) { /* a bad prop must not empty the grid */ } }
+    b.appendChild(c);
+    const lab = document.createElement("span");
+    lab.textContent = it.name;
+    b.appendChild(lab);
+    if (it.solid) { const s2 = document.createElement("span"); s2.className = "on"; s2.textContent = "SOLID"; b.appendChild(s2); }
+    b.addEventListener("click", () => setObjTool(S.objTool === it.id ? null : it.id));
+    wrap.appendChild(b);
+  }
+  paintObjState();
+}
+function setObjTool(v) {
+  S.objTool = v;
+  paintObjState();
+  if (v === "erase") toast("Click a placed object to take it off");
+  else if (v) toast("Click the surface to put it down. Drag still pans.");
+}
+function paintObjState() {
+  $$("#objGrid .objbtn").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.obj === S.objTool)));
+  $("#objErase").setAttribute("aria-pressed", String(S.objTool === "erase"));
+  $("#objOff").setAttribute("aria-pressed", String(!S.objTool));
+  $("#objCount").textContent = String(objectCount());
+  cv.style.cursor = S.objTool ? "crosshair" : "";
+}
+
+function paintSpriteLibrary() {
+  const sel = $("#spriteSel");
+  sel.textContent = "";
+  const groups = [];
+  for (const sp of SPRITES) if (groups.indexOf(sp.group) < 0) groups.push(sp.group);
+  for (const g of groups) {
+    const og = document.createElement("optgroup");
+    og.label = g;
+    for (const sp of SPRITES.filter(s => s.group === g)) {
+      const o = document.createElement("option");
+      o.value = sp.id; o.textContent = sp.name;
+      og.appendChild(o);
+    }
+    sel.appendChild(og);
+  }
+  showSpriteNote();
+}
+function showSpriteNote() {
+  const sp = spriteById($("#spriteSel").value);
+  $("#spriteNote").textContent = sp ? sp.note : "";
+}
+
 function paintSwatches() {
   const host = $("#swatches"); host.textContent = "";
   const sl = S.slots[S.activeSlot];
@@ -270,10 +380,11 @@ pxCv.addEventListener("pointerup", (e) => {
 /* ------------------------------------------------------------------- files */
 function tableToJSON() {
   return {
-    app: APP, version: VERSION, schema: 1,
+    app: APP, version: VERSION, schema: 2,
     set: S.setId, seed: S.seed, ppi: S.ppi, zoom: S.zoom,
     cam: { x: S.cam.x, y: S.cam.y },
-    view: { grid: S.grid, atmo: S.atmo, labels: S.labels, follow: S.follow, collide: S.collide, theme: S.theme },
+    view: { grid: S.grid, atmo: S.atmo, labels: S.labels, follow: S.follow, collide: S.collide, footing: S.footing, theme: S.theme },
+    objects: S.objects,
     leadIdx: S.leadIdx,
     tokens: S.tokens.map(t => ({ slot: t.slot, x: t.x, y: t.y, ring: t.ring, scale: t.scale })),
     slots: S.slots.map(s => ({ name: s.name, w: s.w, h: s.h, pal: s.pal.slice(), data: s.data.slice() }))
@@ -286,7 +397,10 @@ function safeStr(v, d, max) { return typeof v === "string" ? v.slice(0, max || 4
 
 function loadTable(obj) {
   if (!obj || obj.app !== APP) throw new Error("Not a SANDTABLE table file");
-  if (Number(obj.schema) !== 1) throw new Error("Unknown schema " + obj.schema);
+  // Schema 1 predates placed objects and the footing outline. It still loads:
+  // an older file simply has no objects, which is exactly what it meant.
+  const schema = Number(obj.schema);
+  if (schema !== 1 && schema !== 2) throw new Error("Unknown schema " + obj.schema);
   const setOk = SETS.some(s => s.id === obj.set);
   S.setId = setOk ? obj.set : SETS[0].id;
   setSeed(safeStr(obj.seed, "OAKUM-1848", 40), true);
@@ -297,6 +411,9 @@ function loadTable(obj) {
   const v = obj.view || {};
   S.grid = v.grid !== false; S.atmo = v.atmo !== false; S.labels = v.labels !== false;
   S.follow = v.follow !== false; S.collide = v.collide !== false;
+  S.footing = v.footing !== false;
+  S.objects = sanitizeObjects(obj.objects);
+  S.objTool = null;
   applyTheme(["night", "day", "hc"].includes(v.theme) ? v.theme : "night");
 
   if (Array.isArray(obj.slots)) {
@@ -321,9 +438,10 @@ function loadTable(obj) {
   S.leadIdx = clamp(safeNum(obj.leadIdx, 0, 0, 3) | 0, 0, Math.max(0, S.tokens.length - 1));
 
   invalidateWorld();
-  paintSetGrid(); paintSetDoc(); paintSlotThumbs(); paintTokenBar(); syncSlotControls(); drawPx();
+  paintSetGrid(); paintSetDoc(); paintObjGrid(); paintSlotThumbs(); paintTokenBar(); syncSlotControls(); drawPx();
   $("#gridOn").checked = S.grid; $("#atmoOn").checked = S.atmo; $("#labelOn").checked = S.labels;
   $("#followOn").checked = S.follow; $("#collideOn").checked = S.collide;
+  $("#footingOn").checked = S.footing;
   $("#lampSetTxt").textContent = setById(S.setId).name;
   markDirty(); updateCartouche(); updateLamps();
 }
@@ -372,9 +490,16 @@ function bindUI() {
   $("#zoomSel").addEventListener("change", e => setZoom(parseFloat(e.target.value)));
   const chk = (id, key, after) => $(id).addEventListener("change", e => { S[key] = e.target.checked; markDirty(); if (after) after(); });
   chk("#gridOn", "grid"); chk("#atmoOn", "atmo"); chk("#labelOn", "labels");
-  chk("#followOn", "follow"); chk("#collideOn", "collide");
+  chk("#followOn", "follow"); chk("#collideOn", "collide"); chk("#footingOn", "footing");
   $("#goOrigin").addEventListener("click", () => { S.cam.x = .5; S.cam.y = .5; markDirty(); updateCartouche(); });
   $("#goToken").addEventListener("click", () => { const t = leadToken(); if (!t) return toast("No token on the table"); S.cam.x = t.x + .5; S.cam.y = t.y + .5; markDirty(); });
+  $("#fullBtn").addEventListener("click", toggleNoMenus);
+  $("#fullExit").addEventListener("click", () => setNoMenus(false));
+  document.addEventListener("fullscreenchange", () => {
+    // Leaving by Escape does not go through the button, so the class follows
+    // the browser rather than the other way round.
+    if (!document.fullscreenElement && document.body.classList.contains("nomenus")) setNoMenus(false);
+  });
   $("#pngBtn").addEventListener("click", exportPNG);
 
   $$("[data-tool]").forEach(b => b.addEventListener("click", () => {
@@ -385,6 +510,23 @@ function bindUI() {
   $("#redoBtn").addEventListener("click", () => doRedo(S.activeSlot));
   $("#clearBtn").addEventListener("click", () => { pushUndo(S.activeSlot); S.slots[S.activeSlot].data.fill(null); slotChanged(S.activeSlot); });
   $("#stampBtn").addEventListener("click", () => stampFigure(S.activeSlot));
+  paintObjGrid();
+  $("#objErase").addEventListener("click", () => setObjTool(S.objTool === "erase" ? null : "erase"));
+  $("#objOff").addEventListener("click", () => setObjTool(null));
+  $("#objClear").addEventListener("click", () => {
+    const n = clearObjects();
+    paintObjState(); markDirty();
+    toast(n ? "Took off " + n + " object" + (n === 1 ? "" : "s") : "Nothing was placed");
+  });
+  paintSpriteLibrary();
+  $("#spriteSel").addEventListener("change", showSpriteNote);
+  $("#spriteLoad").addEventListener("click", () => {
+    const id = $("#spriteSel").value;
+    if (loadSprite(id, S.activeSlot)) {
+      syncSlotControls();
+      toast(spriteById(id).name + " loaded into slot " + (S.activeSlot + 1) + ". Every pixel is yours.");
+    }
+  });
   $("#addSwatch").addEventListener("click", () => {
     const c = $("#inkCol").value.toLowerCase();
     const sl = S.slots[S.activeSlot];

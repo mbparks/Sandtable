@@ -53,6 +53,13 @@ setTimeout(() => {
     const p = A.findOpen(3, 3, 40);
     A.S.cam.x = p[0] + .5; A.S.cam.y = p[1] + .5;
     A.S.tokens = [{ slot: 0, x: p[0], y: p[1], ring: "#ffffff", scale: 1 }];
+    // scatter a few library objects so the plates show the feature working
+    const cat = A.objCatalogue();
+    A.clearObjects();
+    for (let k = 0; k < 14; k++) {
+      const q = A.findOpen(p[0] + ((k * 5) % 13) - 6, p[1] + ((k * 3) % 9) - 4, 20);
+      A.placeObject(q[0], q[1], cat[(k * 3) % cat.length].id);
+    }
     A.S.leadIdx = 0;
     w.dispatchEvent(new w.Event("resize"));
     A.S.__force = Math.random();

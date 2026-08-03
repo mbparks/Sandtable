@@ -165,6 +165,39 @@ setTimeout(() => {
     if (missing.length) lines.push("      missing: " + missing.slice(0, 8).join(","));
     return missing.length === 0;
   })());
+  ok("no two modules publish the same name onto the namespace", (() => {
+    /* One shared namespace is the price of running from file://. The bill comes
+       due when two files publish the same name: the later one silently wins and
+       the earlier module's feature disappears with no error anywhere. */
+    const owner = {}, clash = [];
+    for (const s of SOURCES.filter(s => /\.js$/.test(s.rel))) {
+      for (const m of s.text.matchAll(/Object\.assign\(ST,\s*\{([^}]*)\}/g)) {
+        for (const raw of m[1].split(",")) {
+          const n = raw.split(":")[0].trim();
+          if (!n) continue;
+          if (owner[n] && owner[n] !== s.rel) clash.push(n + " in " + owner[n] + " and " + s.rel);
+          else owner[n] = s.rel;
+        }
+      }
+    }
+    if (clash.length) lines.push("      " + clash.slice(0, 6).join("; "));
+    return clash.length === 0;
+  })());
+  ok("no module stamps its version onto a name the namespace already exports", (() => {
+    /* The exact bug that hid the object library: the version registry was
+       called ST.mod, core exports a modulo helper called mod, and core's export
+       list overwrote the registry a few lines after core filled it in. */
+    const key = (/ST\.([A-Za-z_$][\w$]*) = ST\.\1 \|\| \{\}/.exec(html) || [])[1];
+    if (!key) return false;
+    const exported = [];
+    for (const s of SOURCES.filter(s => /\.js$/.test(s.rel))) {
+      for (const m of s.text.matchAll(/Object\.assign\(ST,\s*\{([^}]*)\}/g)) {
+        for (const raw of m[1].split(",")) exported.push(raw.split(":")[0].trim());
+      }
+    }
+    if (exported.indexOf(key) >= 0) lines.push("      the registry name " + key + " is also an export");
+    return exported.indexOf(key) < 0;
+  })());
   ok("every file carries its own version marker", (() => {
     const bad = SOURCES.filter(s => !new RegExp("SANDTABLE :: " + s.rel.replace(/[.]/g, "\\.") + " :: v\\d+\\.\\d+\\.\\d+").test(s.text));
     if (bad.length) lines.push("      unmarked: " + bad.map(b => b.rel).join(","));
@@ -325,6 +358,103 @@ setTimeout(() => {
     return true; // nothing solid adjacent, nothing to prove here
   })());
 
+  group("the object library and full screen, through the real controls");
+  ok("the object grid is built from the current set", (() => {
+    const n = doc.querySelectorAll("#objGrid .objbtn").length;
+    return n >= 8 && n === A.objCatalogue().length;
+  })(), String(doc.querySelectorAll("#objGrid .objbtn").length));
+  ok("every object button carries a drawn thumbnail and a name",
+    Array.from(doc.querySelectorAll("#objGrid .objbtn")).every(b => b.querySelector("canvas") && b.textContent.trim().length));
+  ok("switching sets rebuilds the object grid", (() => {
+    const before = Array.from(doc.querySelectorAll("#objGrid .objbtn")).map(b => b.dataset.obj).join(",");
+    click("#setGrid .setcard:nth-child(3)");
+    const after = Array.from(doc.querySelectorAll("#objGrid .objbtn")).map(b => b.dataset.obj).join(",");
+    click("#setGrid .setcard:nth-child(1)");
+    return before !== after && after.length > 0;
+  })());
+  ok("picking an object arms the tool and Done placing disarms it", (() => {
+    const b = doc.querySelector("#objGrid .objbtn");
+    b.dispatchEvent(new w.MouseEvent("click", { bubbles: true }));
+    const armed = A.S.objTool === b.dataset.obj && b.getAttribute("aria-pressed") === "true";
+    click("#objOff");
+    return armed && A.S.objTool === null;
+  })());
+  ok("Remove arms the eraser", (() => { click("#objErase"); const r = A.S.objTool === "erase"; click("#objOff"); return r; })());
+  ok("the placed count and Clear this set are wired", (() => {
+    const p = A.findOpen(6, 6, 60);
+    A.placeObject(p[0], p[1], A.objCatalogue()[0].id);
+    click("#objErase"); click("#objOff");           // repaints the readout
+    const shown = doc.querySelector("#objCount").textContent;
+    click("#objClear");
+    return shown === "1" && doc.querySelector("#objCount").textContent === "0";
+  })());
+  ok("the footing toggle is wired and defaults on", (() => {
+    const box = doc.querySelector("#footingOn");
+    if (!box.checked || !A.S.footing) return false;
+    box.checked = false; box.dispatchEvent(new w.Event("change", { bubbles: true }));
+    const off = A.S.footing === false;
+    box.checked = true; box.dispatchEvent(new w.Event("change", { bubbles: true }));
+    return off && A.S.footing === true;
+  })());
+  ok("footing marks a boundary in every set, which is the point of it", (() => {
+    // The overlay is only useful if there is a boundary to draw. Count the
+    // open-to-blocked edges a screenful would stroke.
+    const keep = A.S.setId;
+    let worst = 1e9;
+    for (const st of A.SETS) {
+      A.S.setId = st.id; A.invalidateWorld();
+      let edges = 0;
+      for (let y = -8; y <= 8; y++) for (let x = -8; x <= 8; x++) {
+        if (A.isBlocked(x, y)) continue;
+        for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) if (A.isBlocked(x + dx, y + dy)) edges++;
+      }
+      if (edges < worst) worst = edges;
+    }
+    A.S.setId = keep; A.invalidateWorld();
+    return worst > 20;
+  })());
+  ok("full screen hides the rail and the calibration strip, and comes back", (() => {
+    click("#fullBtn");
+    const hidden = w.document.body.classList.contains("nomenus") && !doc.querySelector("#fullExit").hidden;
+    click("#fullExit");
+    const back = !w.document.body.classList.contains("nomenus") && doc.querySelector("#fullExit").hidden;
+    return hidden && back;
+  })());
+  ok("F toggles the menus and Escape brings them back", (() => {
+    const map = doc.querySelector("#map");
+    map.dispatchEvent(new w.KeyboardEvent("keydown", { key: "f", bubbles: true }));
+    const off = w.document.body.classList.contains("nomenus");
+    map.dispatchEvent(new w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    return off && !w.document.body.classList.contains("nomenus");
+  })());
+  ok("placed objects survive a save and reload", (() => {
+    const p = A.findOpen(11, 11, 60), id = A.objCatalogue()[0].id;
+    A.placeObject(p[0], p[1], id);
+    const j = JSON.parse(JSON.stringify(A.tableToJSON()));
+    A.clearObjects();
+    A.loadTable(j);
+    const back = A.objAt(p[0], p[1]) === id;
+    A.clearObjects();
+    return back;
+  })());
+
+  ok("the stale file banner stays down when the files agree", (() => {
+    return A.checkModuleVersions().ok === true && doc.querySelector("#stalebar").hidden === true;
+  })());
+  ok("the stale file banner fires when one module disagrees, and names it", (() => {
+    /* Proving the detector works matters more than proving it is quiet, since a
+       detector that never fires is indistinguishable from no detector at all. */
+    const keep = A.moduleVersions["js/ui/wire.js"];
+    A.moduleVersions["js/ui/wire.js"] = "0.0.1";
+    const r = A.reportModuleVersions();
+    const bar = doc.querySelector("#stalebar");
+    const fired = r.ok === false && r.stale.indexOf("js/ui/wire.js") >= 0
+      && bar.hidden === false && bar.textContent.indexOf("js/ui/wire.js") > 0;
+    A.moduleVersions["js/ui/wire.js"] = keep;
+    A.reportModuleVersions();
+    return fired && bar.hidden === true;
+  })());
+
   group("file round trip");
   const saved = JSON.stringify(A.tableToJSON());
   A.loadTable(JSON.parse(saved));
@@ -348,6 +478,7 @@ setTimeout(() => {
   const r = A.runSelfTest();
   ok("the in app self test reports no failures", r.fail === 0, r.fail + " failed of " + (r.pass + r.fail));
   lines.push("      in app assertions: " + r.pass + " passed, " + r.fail + " failed");
+  for (const f of (r.failures || [])) lines.push("      " + f);
 
   console.log(lines.join("\n"));
   console.log("\n============================================");

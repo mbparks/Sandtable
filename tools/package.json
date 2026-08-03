@@ -4,7 +4,8 @@
   "description": "Test and review tooling for SANDTABLE. Not required to run the app.",
   "scripts": {
     "test": "node harness.js ..",
-    "plates": "node render-plates.js .."
+    "plates": "node render-plates.js ..",
+    "sprites": "node render-sprites.js .."
   },
   "devDependencies": {
     "jsdom": "^24.0.0",

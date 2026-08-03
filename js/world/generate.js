@@ -1,7 +1,8 @@
-/* SANDTABLE :: js/world/generate.js :: v1.1.1 */
+/* SANDTABLE :: js/world/generate.js :: v1.3.1 */
 (function (ST) {
 "use strict";
-const { CHUNK, LAYOUTS, S, SOLID, T, clamp, floorDiv, hash32, mod, rngFrom, setById, strHash } = ST;
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/world/generate.js"] = "1.3.1";
+const { objAt, CHUNK, LAYOUTS, S, SOLID, T, clamp, floorDiv, hash32, mod, rngFrom, setById, strHash } = ST;
 
 /* ============================================================================
    THE GENERATOR
@@ -449,6 +450,11 @@ function tileAt(tx, ty) {
 function isBlocked(tx, ty) {
   const t = tileAt(tx, ty);
   if (SOLID.has(t.kind)) return true;
+  const set0 = setById(S.setId);
+  const placed = objAt(tx, ty);
+  // A solid object you put down blocks you exactly as a generated one does,
+  // and the footing outline picks it up without knowing it was hand placed.
+  if (placed && set0.props[placed] && set0.props[placed].solid) return true;
   if (t.prop) {
     const set = setById(S.setId);
     const p = set.props[t.prop];

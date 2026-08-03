@@ -1,4 +1,4 @@
-/* SANDTABLE :: css/sandtable.css :: v1.1.1 */
+/* SANDTABLE :: css/sandtable.css :: v1.3.1 */
 
 /* ============================================================
    SANDTABLE :: chrome
@@ -213,3 +213,34 @@ pre.log{font-family:var(--mono); font-size:11.5px; white-space:pre-wrap; word-br
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.001ms !important; transition-duration:.001ms !important}
 }
+
+/* ------------------------------------------------------------- the object library */
+.objgrid{display:grid; grid-template-columns:repeat(auto-fill,minmax(62px,1fr)); gap:6px; margin-top:8px}
+.objbtn{display:flex; flex-direction:column; align-items:center; gap:3px; padding:5px 2px 4px;
+  background:var(--panel2); border:1px solid var(--line); border-radius:6px; color:var(--ink2);
+  font:500 10px/1.15 var(--mono); letter-spacing:.03em; text-align:center; cursor:pointer; min-height:44px}
+.objbtn:hover{border-color:var(--brass); color:var(--ink)}
+.objbtn:focus-visible{outline:2px solid var(--brass); outline-offset:2px}
+.objbtn[aria-pressed="true"]{border-color:var(--brass); background:var(--panel); color:var(--ink); box-shadow:inset 0 0 0 1px var(--brass)}
+.objbtn canvas{width:40px; height:40px; image-rendering:auto; border-radius:3px; background:rgba(0,0,0,.22)}
+.objbtn .on{display:block; font-size:9px; color:var(--brass); letter-spacing:.08em}
+
+/* ------------------------------------------------------------- full screen, no menus */
+/* Everything chrome goes: the rail, the rail toggle, and the calibration strip.
+   The surface is then the whole window, which is the point of the mode. The
+   calibration itself is untouched, so a tile is still a true inch when the
+   menus come back. */
+body.nomenus #shell{grid-template-columns:1fr; grid-template-rows:1fr}
+body.nomenus #rail{display:none}
+body.nomenus #railToggle{display:none}
+body.nomenus #ruleStrip{display:none}
+body.nomenus #stage{grid-column:1}
+#fullExit{position:fixed; right:12px; bottom:12px; z-index:60; opacity:.55}
+#fullExit:hover{opacity:1}
+#fullExit[hidden]{display:none}
+
+/* ---------------------------------------------- the files do not agree banner */
+#stalebar{position:fixed; left:0; right:0; top:0; z-index:90; padding:10px 14px;
+  background:#7a1f1f; color:#fff; font:500 13px/1.4 var(--sans); box-shadow:0 2px 10px rgba(0,0,0,.5)}
+#stalebar b{font-weight:700}
+#stalebar[hidden]{display:none}

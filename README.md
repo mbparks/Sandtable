@@ -1,7 +1,7 @@
 # SANDTABLE
 
 **Field Instrument FI-178**
-Version 1.3.0
+Version 1.3.1
 
 An infinitely procedural top-down terrain surface with swappable theme sets, true one-inch tiles, and a four-slot sprite bench.
 
@@ -156,6 +156,25 @@ Turn it off for a clean picture once you know the room.
 
 ---
 
+## When the files disagree
+
+A single file cannot be half stale. Fifteen files can. A browser opening them
+from disk caches each script separately, so an old copy of one module alongside
+fresh copies of the rest is an ordinary thing to end up with, and nothing
+crashes when it happens: the app runs the old code and quietly lacks whatever
+the new code added, which looks exactly like a feature that was never built.
+
+So every module stamps its own version as it loads. Boot reads the manifest out
+of the markup, confirms each script registered, and confirms they all agree. If
+they do not, a banner across the top names the files and tells you to reload
+with Shift held.
+
+**If a panel looks empty or a control does nothing, check for that banner
+first.** A hard reload is the fix, and it is the first thing to try after
+replacing the files on disk.
+
+---
+
 ## Objects
 
 Every set already carries a dictionary of props drawn for its own world:
@@ -283,9 +302,9 @@ Calibration, seed, set and theme are also mirrored into `localStorage` as a conv
 
 ## Verification
 
-Press **Self test** in the Table panel: 67 assertions run in the page against the live app, covering hashing, the random number generator, every set definition, chunk determinism across all six sets, gate agreement from both sides, the spanning tree property, on-foot reachability of every block in a five by five region in every set, the furniture repair pass, movement, the sprite tools, calibration arithmetic, file round trip, hostile import, and colour contrast in all three themes.
+Press **Self test** in the Table panel: 71 assertions run in the page against the live app, covering hashing, the random number generator, every set definition, chunk determinism across all six sets, gate agreement from both sides, the spanning tree property, on-foot reachability of every block in a five by five region in every set, the furniture repair pass, movement, the sprite tools, calibration arithmetic, file round trip, hostile import, and colour contrast in all three themes.
 
-`cd tools && npm install && npm test` adds 78 more. It loads `index.html` from a real `file://` URL with jsdom's resource loader, the way a browser does, and drives the actual controls: every set card, every toggle, the seed field, the calibration calculator, the scale select, all four slot buttons, stamp, clear, undo, redo, resize, rename, the palette, placement, lift, keyboard movement, collision, and a save and reload round trip.
+`cd tools && npm install && npm test` adds 82 more. It loads `index.html` from a real `file://` URL with jsdom's resource loader, the way a browser does, and drives the actual controls: every set card, every toggle, the seed field, the calibration calculator, the scale select, all four slot buttons, stamp, clear, undo, redo, resize, rename, the palette, placement, lift, keyboard movement, collision, and a save and reload round trip.
 
 Six of its checks exist only because this is a multi-file project:
 
@@ -296,7 +315,7 @@ Six of its checks exist only because this is a multi-file project:
 - nothing a module publishes is missing from the namespace at boot
 - every file carries its own version marker
 
-**145 assertions, zero failures at v1.3.0.**
+**153 assertions, zero failures at v1.3.1.**
 
 Worst contrast pair across all three themes and all four surface tokens is 4.53:1 against a 4.5:1 floor.
 

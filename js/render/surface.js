@@ -1,7 +1,8 @@
-/* SANDTABLE :: js/render/surface.js :: v1.1.1 */
+/* SANDTABLE :: js/render/surface.js :: v1.3.1 */
 (function (ST) {
 "use strict";
-const { $, CHUNK, S, T, clamp, floorDiv, getChunk, hash32, setById, tileAt } = ST;
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/render/surface.js"] = "1.3.1";
+const { $, CHUNK, DIRS4, objAt, S, T, clamp, floorDiv, getChunk, hash32, isBlocked, setById, tileAt } = ST;
 
 /* ============================================================================
    THE RENDERER
@@ -351,6 +352,11 @@ function render() {
         const def = set.props[t.prop];
         if (def) drawProp(g, px, py, s, def, pal, tx, ty);
       }
+      const placed = objAt(tx, ty);
+      if (placed && fine) {
+        const pd = set.props[placed];
+        if (pd) drawProp(g, px, py, s, pd, pal, tx, ty);
+      }
     }
   }
 
@@ -364,9 +370,46 @@ function render() {
     g.stroke();
   }
 
+  if (S.footing) drawFooting(g, x0, y0, x1, y1, toPX, toPY, s);
   if (S.labels && s > 30) drawRoomLabels(g, x0, y0, x1, y1, toPX, toPY, s);
   drawTokens(g, toPX, toPY, s);
   if (S.atmo) drawAtmosphere(g, set);
+}
+
+/* ----------------------------------------------------------------- footing */
+/* Palettes carry a set's mood, and a mood is a poor way to answer "can I stand
+   there". HOLLOWAY is brown furniture in a brown room, and no amount of
+   repainting fixes that for every set at once. So the answer to where you can
+   walk is drawn rather than implied: one bright line along every boundary
+   between a tile you can stand on and one you cannot.
+
+   It reads isBlocked, not the tile kind, so a solid sideboard in a doorway
+   shows up as the wall it functionally is. */
+function drawFooting(g, x0, y0, x1, y1, toPX, toPY, s) {
+  const hc = S.theme === "hc";
+  g.save();
+  g.lineCap = "round";
+  g.lineWidth = Math.max(1.5, Math.min(3.5, s * 0.055));
+  g.strokeStyle = hc ? "rgba(255,255,255,.95)" : "rgba(255,236,190,.62)";
+  g.shadowColor = "rgba(0,0,0,.75)";
+  g.shadowBlur = hc ? 0 : Math.max(1, s * 0.03);
+  g.beginPath();
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      if (isBlocked(tx, ty)) continue;
+      const px = toPX(tx), py = toPY(ty);
+      for (const [dx, dy] of DIRS4) {
+        if (!isBlocked(tx + dx, ty + dy)) continue;
+        // the shared edge between this open tile and its blocked neighbour
+        if (dx === 1) { g.moveTo(px + s, py); g.lineTo(px + s, py + s); }
+        else if (dx === -1) { g.moveTo(px, py); g.lineTo(px, py + s); }
+        else if (dy === 1) { g.moveTo(px, py + s); g.lineTo(px + s, py + s); }
+        else { g.moveTo(px, py); g.lineTo(px + s, py); }
+      }
+    }
+  }
+  g.stroke();
+  g.restore();
 }
 
 function drawRoomLabels(g, x0, y0, x1, y1, toPX, toPY, s) {
@@ -491,5 +534,5 @@ function ruleSet(clientX) {
   ST.setPPI(px / S.calRef);
 }
 
-Object.assign(ST, { DPR, VH, VW, col, ctx, cv, drawAtmosphere, drawDoor, drawFloor, drawProp, drawRoomLabels, drawRule, drawTokens, drawVoid, drawWall, hexA, isWallish, markDirty, render, resizeCanvas, ruleCtx, ruleCv, ruleSet, shade, tilePx, tr });
+Object.assign(ST, { drawFooting, DPR, VH, VW, col, ctx, cv, drawAtmosphere, drawDoor, drawFloor, drawProp, drawRoomLabels, drawRule, drawTokens, drawVoid, drawWall, hexA, isWallish, markDirty, render, resizeCanvas, ruleCtx, ruleCv, ruleSet, shade, tilePx, tr });
 })(window.SANDTABLE = window.SANDTABLE || {});

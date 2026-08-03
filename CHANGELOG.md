@@ -5,6 +5,55 @@ All notable changes to SANDTABLE. Versions are the ones stamped in every file's
 
 ---
 
+## 1.3.1
+
+Reported: the Objects panel was empty in the browser. It was not empty in the
+harness, and it is not empty on a clean load. Both of those turned out to be
+true at the same time, and the gap between them is the whole entry.
+
+### Added
+
+- **Every module now stamps its own version as it loads**, and boot reads the
+  script manifest out of the markup, confirms each one registered, and confirms
+  they all agree. A disagreement puts a red banner across the top naming the
+  files, rather than leaving somebody staring at a panel that looks like a
+  feature nobody finished.
+
+  This is a multi-file problem that a single file could not have. A single file
+  cannot be half stale. Fifteen files can: a browser opening them from disk
+  caches each separately, so an old copy of one module alongside fresh copies of
+  the rest is an ordinary thing to end up with, and the app does not crash when
+  it happens. It runs the old code, quietly missing whatever the new code added.
+
+### Fixed
+
+- **The version registry collided with an exported name.** The first draft
+  called it `ST.mod`. Core publishes a modulo helper called `mod`, so core
+  stamped itself into the registry and then its own export list overwrote the
+  registry with the function a few lines later. Every later module hung its
+  stamp on the function, because a function is an object, so fourteen of fifteen
+  modules registered fine and only core went missing. One shared namespace is
+  the price of running from `file://`, and this is what that price looks like.
+- **The boot module was re-exporting thirty names other modules already owned.**
+  Harmless in itself, since the values were identical, but it meant a real
+  collision between two modules would have been buried in twenty-nine innocent
+  ones. The documented public API is now a checked list of names that publishes
+  nothing, and there is an assertion that no two modules publish the same name.
+
+### Added, testing
+
+- No two modules publish the same name onto the namespace.
+- No module stamps its version onto a name the namespace already exports.
+- Every name in the documented public API is actually present.
+- Every script in the manifest registered itself, and reports the same version.
+- **The stale banner fires when a module disagrees, and names it.** A detector
+  that never fires is indistinguishable from no detector, so the harness fakes
+  a stale module and checks the banner comes up with the file named in it.
+
+**153 assertions, zero failures.**
+
+---
+
 ## 1.3.0
 
 ### Added

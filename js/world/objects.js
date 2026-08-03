@@ -1,6 +1,7 @@
-/* SANDTABLE :: js/world/objects.js :: v1.3.0 */
+/* SANDTABLE :: js/world/objects.js :: v1.3.1 */
 (function (ST) {
 "use strict";
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/world/objects.js"] = "1.3.1";
 const { S, setById, toast } = ST;
 
 /* ============================================================================

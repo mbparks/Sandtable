@@ -1,6 +1,7 @@
-/* SANDTABLE :: js/sprite/bench.js :: v1.1.1 */
+/* SANDTABLE :: js/sprite/bench.js :: v1.3.1 */
 (function (ST) {
 "use strict";
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/sprite/bench.js"] = "1.3.1";
 const { $, MAXTOK, S, T, clamp, findOpen, isBlocked, markDirty, setById, tileAt, toast } = ST;
 
 /* ============================================================================

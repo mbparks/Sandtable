@@ -1,6 +1,7 @@
-/* SANDTABLE :: js/core/ns.js :: v1.1.1 */
+/* SANDTABLE :: js/core/ns.js :: v1.3.1 */
 (function (ST) {
 "use strict";
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/core/ns.js"] = "1.3.1";
 
 /* ============================================================================
    SANDTABLE :: FI-178
@@ -15,7 +16,7 @@
    asset budget for this file is zero bytes of binary. Provenance: original.
    ========================================================================== */
 "use strict";
-const VERSION = "1.1.1";
+const VERSION = "1.3.1";
 const APP = "SANDTABLE";
 
 /* ---------------------------------------------------------------- helpers */
@@ -107,6 +108,9 @@ const KIND_NAME = ["void", "floor", "wall", "door", "window", "threshold", "roug
 /* ------------------------------------------------------------------ state */
 const S = {
   debug: false,
+  footing: true,
+  objects: {},
+  objTool: null,
   needsDraw: null,
   ruleDragging: null,
   setId: "crypt",

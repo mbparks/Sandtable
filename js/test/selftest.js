@@ -1,7 +1,8 @@
-/* SANDTABLE :: js/test/selftest.js :: v1.1.1 */
+/* SANDTABLE :: js/test/selftest.js :: v1.3.1 */
 (function (ST) {
 "use strict";
-const { $, APP, CHUNK, DIRS4, IX, LAYOUTS, MAXTOK, S, SETS, SOLID, Store, T, VERSION, applyTheme, bindUI, chunkParentEdge, col, cv, dlog, drawPx, drawRule, edgeGate, findOpen, floodFill, generateChunk, getChunk, hash32, inChunk, initSlots, invalidateWorld, isBlocked, lineInto, loadTable, paintSetDoc, paintSetGrid, paintSlotThumbs, paintTokenBar, placeActive, placeName, rectInto, registerSet, render, resizeCanvas, rngFrom, safeHex, setById, setPPI, setSeed, setZoom, stampFigure, strHash, syncSlotControls, tableToJSON, tileAt, tilePx, updateCartouche, updateLamps, updateRuleRead } = ST;
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/test/selftest.js"] = "1.3.1";
+const { $, APP, CHUNK, SPRITES, objAt, objCatalogue, placeObject, removeObject, clearObjects, sanitizeObjects, drawFooting, decodeSprite, loadSprite, spriteById, doUndo, slotChanged, DIRS4, IX, LAYOUTS, MAXTOK, S, SETS, SOLID, Store, T, VERSION, applyTheme, bindUI, chunkParentEdge, col, cv, dlog, drawPx, drawRule, edgeGate, findOpen, floodFill, generateChunk, getChunk, hash32, inChunk, initSlots, invalidateWorld, isBlocked, lineInto, loadTable, paintSetDoc, paintSetGrid, paintSlotThumbs, paintTokenBar, placeActive, placeName, rectInto, registerSet, render, resizeCanvas, rngFrom, safeHex, setById, setPPI, setSeed, setZoom, stampFigure, strHash, syncSlotControls, tableToJSON, tileAt, tilePx, updateCartouche, updateLamps, updateRuleRead } = ST;
 
 /* ============================================================================
    SELF TEST
@@ -200,6 +201,63 @@ function runSelfTest() {
       S.tokens = keep; return held;
     })());
 
+    group("the sprite library");
+    ok("every default sprite decodes", (() => {
+      for (const sp of SPRITES) { try { decodeSprite(sp); } catch (e) { out.push(["", "      " + e.message]); return false; } }
+      return true;
+    })());
+    ok("sprite ids are unique", new Set(SPRITES.map(s => s.id)).size === SPRITES.length);
+    ok("every sprite names a group and carries a note",
+      SPRITES.every(s => s.group && s.note && s.name));
+    ok("every sprite grid is square and on an offered grid size", (() => {
+      const offered = [12, 16, 24, 32, 48];
+      return SPRITES.every(s => { const d = decodeSprite(s); return d.w === d.h && offered.indexOf(d.w) >= 0; });
+    })());
+    ok("every sprite key entry is actually used by its grid", (() => {
+      /* An unused key is a leftover from an edit and quietly misleads whoever
+         picks the figure up next. */
+      for (const sp of SPRITES) {
+        const used = new Set();
+        for (const r of sp.rows) for (const ch of r) if (ch !== ".") used.add(ch);
+        for (const k of Object.keys(sp.pal)) if (!used.has(k)) { out.push(["", "      " + sp.id + " never uses '" + k + "'"]); return false; }
+      }
+      return true;
+    })());
+    ok("no sprite touches the outer edge on every side at once", (() => {
+      /* A figure with no margin cannot be nudged, and reads as a filled tile
+         rather than something standing on one. */
+      return SPRITES.every(sp => { const d = decodeSprite(sp);
+        let edge = 0;
+        for (let x = 0; x < d.w; x++) { if (d.data[x]) edge++; if (d.data[(d.h - 1) * d.w + x]) edge++; }
+        return edge < d.w;
+      });
+    })());
+    ok("loading a sprite fills the slot and can be undone", (() => {
+      const i = S.activeSlot;
+      const before = S.slots[i].data.slice(), bw = S.slots[i].w;
+      if (!loadSprite("knight", i)) return false;
+      const filled = S.slots[i].data.some(v => v);
+      const named = S.slots[i].name === "Knight";
+      doUndo(i);
+      const restored = S.slots[i].data.length === before.length && S.slots[i].data.every((v, k) => v === before[k]);
+      S.slots[i].w = S.slots[i].h = bw; S.slots[i].data = before; slotChanged(i);
+      return filled && named && restored;
+    })());
+    ok("a loaded sprite puts its own colours at the front of the palette", (() => {
+      const i = S.activeSlot, before = S.slots[i].data.slice(), bw = S.slots[i].w, bp = S.slots[i].pal.slice();
+      loadSprite("hazmat", i);
+      const own = decodeSprite(spriteById("hazmat")).colours;
+      const head = S.slots[i].pal.slice(0, own.length);
+      const okHead = own.every(c => head.indexOf(c) >= 0);
+      S.slots[i].w = S.slots[i].h = bw; S.slots[i].data = before; S.slots[i].pal = bp; slotChanged(i);
+      return okHead;
+    })());
+    ok("a sprite that does not exist is refused rather than clearing the slot", (() => {
+      const i = S.activeSlot, before = S.slots[i].data.slice();
+      const r = loadSprite("no-such-figure", i);
+      return r === false && S.slots[i].data.every((v, k) => v === before[k]);
+    })());
+
     group("calibration");
     ok("the rule reads back the inch it was set to", (() => { const keep = S.ppi; setPPI(120); const good = Math.abs(tilePx() - 120 * S.zoom) < 1e-6; setPPI(keep); return good; })());
     ok("pixels per inch is clamped to a sane band", (() => { const keep = S.ppi; setPPI(9999); const hi = S.ppi === 400; setPPI(-4); const lo = S.ppi === 30; setPPI(keep); return hi && lo; })());
@@ -208,7 +266,7 @@ function runSelfTest() {
 
     group("the table file");
     const j = tableToJSON();
-    ok("the saved file names itself", j.app === APP && j.schema === 1 && j.version === VERSION);
+    ok("the saved file names itself", j.app === APP && j.schema === 2 && j.version === VERSION);
     ok("a saved table survives a round trip", (() => {
       const before = JSON.stringify(tableToJSON());
       loadTable(JSON.parse(before));
@@ -223,6 +281,86 @@ function runSelfTest() {
       const good = SETS.some(s => s.id === S.setId);
       loadTable(keep); return good;
     })());
+
+    group("placed objects");
+    ok("every set offers an object library drawn for it", (() => {
+      const keep = S.setId;
+      let okAll = true;
+      for (const st of SETS) { S.setId = st.id; if (objCatalogue().length < 8) okAll = false; }
+      S.setId = keep;
+      return okAll;
+    })(), "smallest library");
+    ok("an object can be placed, found and taken off", (() => {
+      const p = findOpen(0, 0, 60), id = objCatalogue()[0].id;
+      const had = objAt(p[0], p[1]);
+      if (had) removeObject(p[0], p[1]);
+      const put = placeObject(p[0], p[1], id);
+      const found = objAt(p[0], p[1]) === id;
+      const gone = removeObject(p[0], p[1]) && objAt(p[0], p[1]) === null;
+      return put && found && gone;
+    })());
+    ok("nothing can be placed inside a wall", (() => {
+      let wall = null;
+      for (let y = -20; y < 20 && !wall; y++) for (let x = -20; x < 20; x++) if (SOLID.has(tileAt(x, y).kind)) { wall = [x, y]; break; }
+      if (!wall) return false;
+      const r = placeObject(wall[0], wall[1], objCatalogue()[0].id);
+      return r === false && objAt(wall[0], wall[1]) === null;
+    })());
+    ok("objects belong to their set and do not leak across", (() => {
+      const keep = S.setId;
+      S.setId = "crypt"; const p = findOpen(4, 4, 60);
+      placeObject(p[0], p[1], objCatalogue()[0].id);
+      S.setId = "galleria";
+      const leaked = objAt(p[0], p[1]);
+      S.setId = "crypt"; const still = objAt(p[0], p[1]);
+      clearObjects("crypt"); S.setId = keep;
+      return leaked === null && still !== null;
+    })());
+    ok("a solid placed object blocks the way and a scatter piece does not", (() => {
+      const keep = S.setId; S.setId = "crypt";
+      const cat = objCatalogue();
+      const solid = cat.find(o => o.solid), loose = cat.find(o => !o.solid);
+      if (!solid || !loose) { S.setId = keep; return false; }
+      const a = findOpen(9, 9, 60);
+      placeObject(a[0], a[1], solid.id);
+      const blocked = isBlocked(a[0], a[1]);
+      removeObject(a[0], a[1]);
+      placeObject(a[0], a[1], loose.id);
+      const walkable = !isBlocked(a[0], a[1]);
+      clearObjects("crypt"); S.setId = keep;
+      return blocked && walkable;
+    })());
+    ok("a chunk cache flush does not take placed objects with it", (() => {
+      const p = findOpen(2, 2, 60), id = objCatalogue()[0].id;
+      placeObject(p[0], p[1], id);
+      invalidateWorld();
+      const survived = objAt(p[0], p[1]) === id;
+      removeObject(p[0], p[1]);
+      return survived;
+    })());
+    ok("a hostile object file never survives import", (() => {
+      const dirty = { crypt: { "1,1": "pillar", "2,2": "__proto__", "bad key": "pillar", "3,3": 7 }, nosuchset: { "0,0": "pillar" } };
+      const clean = sanitizeObjects(dirty);
+      return !clean.nosuchset && Object.keys(clean.crypt).length === 1 && clean.crypt["1,1"] === "pillar";
+    })());
+    ok("an object file cannot flood the table", (() => {
+      const big = { crypt: {} };
+      for (let i = 0; i < 9000; i++) big.crypt[i + ",0"] = "pillar";
+      return Object.keys(sanitizeObjects(big).crypt).length <= 4000;
+    })());
+
+    group("the files agree with each other");
+    ok("every name in the documented public API is actually on the namespace", (() => {
+      const missing = PUBLIC_API.filter(n => !(n in ST));
+      if (missing.length) out.push(["", "      missing: " + missing.join(",")]);
+      return missing.length === 0;
+    })());
+    ok("every script in the manifest registered itself", checkModuleVersions().missing.length === 0,
+      checkModuleVersions().missing.join(","));
+    ok("every script reports the same version as the app", checkModuleVersions().stale.length === 0,
+      checkModuleVersions().stale.join(","));
+    ok("the manifest and the loaded module list are the same length",
+      checkModuleVersions().want.length === Object.keys(ST.moduleVersions || {}).length);
 
     group("the instrument itself");
     ok("no set draws with an unresolved palette key", (() => {
@@ -264,7 +402,9 @@ function runSelfTest() {
   }
 
   showTestReport(out, pass, fail);
-  return { pass, fail };
+  /* The failing lines travel with the counts, so a harness can name what broke
+     instead of reporting "1 failed of 59" and sending you back into the app. */
+  return { pass, fail, lines: out.map(o => o[1]), failures: out.filter(o => o[0] === "fail").map(o => o[1]) };
 }
 
 function lum(hex) {
@@ -384,10 +524,55 @@ function showAbout() {
 }
 
 /* ------------------------------------------------------------------- boot */
+/* ------------------------------------------------- are these files the same age
+   The registry is called moduleVersions and not the obvious short name because
+   core already publishes a modulo helper called mod. The first draft used that
+   name, core stamped itself, and core's own export list then overwrote the
+   registry with the function. Every later module happily hung its stamp on the
+   function, since a function is an object, and only core went missing. One
+   namespace is the price of running from file://, and this is what that price
+   looks like.
+   A single file cannot be half stale. Fifteen files can, and a browser opening
+   them from disk caches each one separately, so a stale copy of one module and
+   fresh copies of the rest is a perfectly ordinary thing to end up with. When
+   it happens the app does not crash: it runs the old code, quietly missing
+   whatever the new code added, and looks like a feature that was never built.
+
+   That is a bad failure to debug from the outside, so the app checks itself.
+   Every module stamps its own version as it loads. Boot reads the manifest out
+   of the markup, confirms each script actually registered, and confirms they
+   all agree with each other. A disagreement says so on screen rather than
+   leaving somebody staring at an empty panel. */
+function checkModuleVersions() {
+  const want = Array.from(document.querySelectorAll("script[src]")).map(s => s.getAttribute("src"));
+  const got = ST.moduleVersions || {};
+  const missing = want.filter(p => !(p in got));
+  const stale = want.filter(p => (p in got) && got[p] !== VERSION);
+  return { want, missing, stale, ok: !missing.length && !stale.length };
+}
+
+function reportModuleVersions() {
+  const r = checkModuleVersions();
+  const bar = $("#stalebar");
+  if (r.ok) { bar.hidden = true; return r; }
+  const bad = r.missing.concat(r.stale);
+  bar.textContent = "";
+  const h = document.createElement("b");
+  h.textContent = bad.length + (bad.length === 1 ? " file is" : " files are") + " not v" + VERSION + ". ";
+  bar.appendChild(h);
+  const t = document.createElement("span");
+  t.textContent = "Your browser is running a cached copy of " + bad.join(", ")
+    + ". Reload with Shift held, or empty the cache, to load what is actually on disk.";
+  bar.appendChild(t);
+  bar.hidden = false;
+  return r;
+}
+
 function boot() {
   /* The number is fixed, the version is not. Typing the version into the markup
      is how it ends up a release behind the file it sits in. */
   $("#brandFI").textContent = "FI-178 \u00b7 v" + VERSION;
+  reportModuleVersions();
   initSlots();
   S.setId = Store.get("set", "crypt");
   if (!SETS.some(s => s.id === S.setId)) S.setId = "crypt";
@@ -419,21 +604,31 @@ function boot() {
 }
 
 /* Every module publishes what it owns onto ST as it loads, so this list is not
-   what makes the surface reachable. It is here as the documented public API:
-   the things a harness, a console session or a future module may lean on and
-   expect to keep working. Assigning a fresh object here instead of extending
-   the namespace would silently throw away every other module. */
-Object.assign(ST, {
-  VERSION, S, SETS, LAYOUTS, T, CHUNK,
-  registerSet, setById, hash32, strHash, rngFrom,
-  generateChunk, getChunk, tileAt, isBlocked, findOpen, placeName,
-  edgeGate, chunkParentEdge, invalidateWorld,
-  tableToJSON, loadTable, runSelfTest, contrast, tilePx, setPPI, setZoom, setSeed,
-  lineInto, rectInto, floodFill, boot
-});
+   what makes the surface reachable. This is the documented public API: the
+   names a harness, a console session or a future module may lean on and expect
+   to keep working.
+
+   It is a list of NAMES and not a re-export. Re-exporting them was the first
+   draft, and it published thirty names that other modules already owned, which
+   meant a genuine collision between two modules would have been buried in
+   twenty-nine harmless ones. The list is checked instead: every name here has
+   to be present, and nothing here publishes anything. */
+const PUBLIC_API = [
+  "VERSION", "S", "SETS", "LAYOUTS", "T", "CHUNK",
+  "registerSet", "setById", "hash32", "strHash", "rngFrom",
+  "generateChunk", "getChunk", "tileAt", "isBlocked", "findOpen", "placeName",
+  "edgeGate", "chunkParentEdge", "invalidateWorld",
+  "objAt", "objCatalogue", "placeObject", "removeObject", "clearObjects", "sanitizeObjects",
+  "SPRITES", "decodeSprite", "loadSprite", "spriteById",
+  "tableToJSON", "loadTable", "contrast", "tilePx", "setPPI", "setZoom", "setSeed",
+  "lineInto", "rectInto", "floodFill", "render", "drawFooting",
+  "runSelfTest", "checkModuleVersions", "boot"
+];
+
+Object.assign(ST, { PUBLIC_API, boot, checkModuleVersions, contrast, lum, reportModuleVersions, runSelfTest, showAbout, showTestReport, themeTokens });
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
 else boot();
 
-Object.assign(ST, { boot, contrast, lum, runSelfTest, showAbout, showTestReport, themeTokens });
+Object.assign(ST, { checkModuleVersions, reportModuleVersions, boot, contrast, lum, runSelfTest, showAbout, showTestReport, themeTokens });
 })(window.SANDTABLE = window.SANDTABLE || {});
