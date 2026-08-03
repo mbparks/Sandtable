@@ -1,4 +1,4 @@
-/* SANDTABLE :: css/sandtable.css :: v1.3.2 */
+/* SANDTABLE :: css/sandtable.css :: v1.4.0 */
 
 /* ============================================================
    SANDTABLE :: chrome
@@ -244,3 +244,13 @@ body.nomenus #stage{grid-column:1}
   background:#7a1f1f; color:#fff; font:500 13px/1.4 var(--sans); box-shadow:0 2px 10px rgba(0,0,0,.5)}
 #stalebar b{font-weight:700}
 #stalebar[hidden]{display:none}
+
+/* ------------------------------------------------------- the referee view badge */
+/* Leaving the referee view on while the players are looking at the screen would
+   give away every hidden thing on the table, so the mode is never silent about
+   itself. */
+#dmbadge{position:fixed; left:50%; transform:translateX(-50%); top:8px; z-index:70;
+  padding:4px 12px; border-radius:12px; background:#7a1f4a; color:#fff;
+  font:700 10px/1.5 var(--mono); letter-spacing:.18em; pointer-events:none; opacity:.92}
+#dmbadge[hidden]{display:none}
+body.nomenus #dmbadge{top:10px}

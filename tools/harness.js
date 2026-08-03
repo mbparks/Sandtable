@@ -470,6 +470,78 @@ setTimeout(() => {
     return quiet;
   })());
 
+  group("hidden encounters, through the real controls");
+  ok("the encounter picker is built and the two kinds switch it", (() => {
+    const mons = Array.from(doc.querySelectorAll("#encGrid .objbtn")).map(b => b.dataset.enc).join(",");
+    click("#encTrap");
+    const traps = Array.from(doc.querySelectorAll("#encGrid .objbtn")).map(b => b.dataset.enc).join(",");
+    click("#encMon");
+    return mons.length && traps.length && mons !== traps && mons.indexOf("crawler") >= 0 && traps.indexOf("pit") >= 0;
+  })());
+  ok("entries that suit the current set come first", (() => {
+    const first = doc.querySelector("#encGrid .objbtn").dataset.enc;
+    return A.bestiary("monster")[0].id === first && A.bestiary("monster")[0].fits === true;
+  })());
+  ok("the referee view toggle shows the badge and the badge never lies", (() => {
+    const box = doc.querySelector("#dmView"), badge = doc.querySelector("#dmbadge");
+    const off = badge.hidden === true && A.S.dmView === false;
+    box.checked = true; box.dispatchEvent(new w.Event("change", { bubbles: true }));
+    const on = A.S.dmView === true && badge.hidden === false;
+    box.checked = false; box.dispatchEvent(new w.Event("change", { bubbles: true }));
+    return off && on && badge.hidden === true;
+  })());
+  ok("the counts and the forget and clear controls are wired", (() => {
+    A.clearEncounters();
+    const p = A.findOpen(70, 70, 60);
+    A.placeEncounter(p[0], p[1], "monster", "crawler", 1);
+    A.paintEncState();
+    const shown = doc.querySelector("#encCount").textContent === "1" && doc.querySelector("#encHidden").textContent === "1";
+    click("#encClear");
+    return shown && doc.querySelector("#encCount").textContent === "0";
+  })());
+  ok("the notice radius field feeds what gets placed", (() => {
+    const f = doc.querySelector("#encR");
+    f.value = "5"; f.dispatchEvent(new w.Event("change", { bubbles: true }));
+    const held = A.S.encRadius === 5;
+    f.value = "99"; f.dispatchEvent(new w.Event("change", { bubbles: true }));
+    const clamped = A.S.encRadius === 12;
+    f.value = "2"; f.dispatchEvent(new w.Event("change", { bubbles: true }));
+    return held && clamped;
+  })());
+  ok("a frame notices what a token walked into, whatever moved it", (() => {
+    /* The sweep lives in the renderer precisely so a mover nobody thought about
+       still triggers it. Move a token by writing state directly, which is the
+       rudest possible route, and draw. */
+    A.clearEncounters();
+    const p = A.findOpen(80, 80, 60);
+    A.placeEncounter(p[0], p[1], "trap", "pit", 2);
+    A.S.tokens = [{ slot: 0, x: p[0] + 40, y: p[1] + 40, ring: "#fff", scale: 1 }];
+    A.render();
+    const unseen = A.encAt(p[0], p[1]).seen === false;
+    A.S.tokens = [{ slot: 0, x: p[0] + 1, y: p[1], ring: "#fff", scale: 1 }];
+    A.render();
+    const seen = A.encAt(p[0], p[1]).seen === true;
+    A.clearEncounters();
+    return unseen && seen;
+  })());
+  ok("a table file carries the encounters but never arrives in referee view", (() => {
+    /* A file is the thing you hand to somebody. It must not open with every
+       secret on display because of how the person who saved it had their
+       screen set up. */
+    A.clearEncounters();
+    const p = A.findOpen(90, 90, 60);
+    A.placeEncounter(p[0], p[1], "monster", "bonewalker", 3);
+    A.S.dmView = true;
+    const j = JSON.parse(JSON.stringify(A.tableToJSON()));
+    A.clearEncounters();
+    A.loadTable(j);
+    const back = A.encAt(p[0], p[1]);
+    const kept = back && back.id === "bonewalker" && back.r === 3;
+    const notRefereeView = A.S.dmView === false;
+    A.clearEncounters();
+    return kept && notRefereeView;
+  })());
+
   group("file round trip");
   const saved = JSON.stringify(A.tableToJSON());
   A.loadTable(JSON.parse(saved));

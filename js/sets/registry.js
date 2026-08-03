@@ -1,7 +1,7 @@
-/* SANDTABLE :: js/sets/registry.js :: v1.3.2 */
+/* SANDTABLE :: js/sets/registry.js :: v1.4.0 */
 (function (ST) {
 "use strict";
-ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/sets/registry.js"] = "1.3.2";
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/sets/registry.js"] = "1.4.0";
 const { LAYOUTS } = ST;
 
 /* ============================================================================

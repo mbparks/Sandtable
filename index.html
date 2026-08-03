@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- SANDTABLE :: index.html :: v1.3.2 -->
+<!-- SANDTABLE :: index.html :: v1.4.0 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -161,6 +161,36 @@
     </details>
 
     <details class="panel">
+      <summary>Encounters</summary>
+      <div class="pbody">
+        <p class="hint">Put monsters and traps down in advance. The table keeps them off the screen until a token comes within their notice radius.</p>
+        <div class="tools" style="grid-template-columns:1fr 1fr">
+          <button class="btn" id="encMon" aria-pressed="true">Monsters</button>
+          <button class="btn" id="encTrap" aria-pressed="false">Traps</button>
+        </div>
+        <div class="objgrid" id="encGrid" role="group" aria-label="Monsters and traps"></div>
+        <p class="hint" id="encNote"></p>
+        <div class="row">
+          <label class="lab" for="encR" style="margin:0">Noticed within</label>
+          <input type="number" id="encR" min="0" max="12" step="1" value="2" style="width:64px" aria-label="Notice radius in tiles">
+          <span class="ruleRead">tiles</span>
+        </div>
+        <div class="row">
+          <button class="btn" id="encErase" aria-pressed="false" style="flex:1">Remove</button>
+          <button class="btn" id="encOff" aria-pressed="true" style="flex:1">Done placing</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="dmView"><span>Referee view: show what the players cannot</span></label>
+        <div class="row" style="margin-top:8px">
+          <span class="ruleRead" style="flex:1">Placed <b id="encCount">0</b>, hidden <b id="encHidden">0</b></span>
+        </div>
+        <div class="row">
+          <button class="btn" id="encForget" style="flex:1">Forget sightings</button>
+          <button class="btn" id="encClear" style="flex:1">Clear this set</button>
+        </div>
+      </div>
+    </details>
+
+    <details class="panel">
       <summary>Table</summary>
       <div class="pbody">
         <button class="btn wide" id="saveBtn">Save table file</button>
@@ -210,6 +240,7 @@
 </div>
 
 <div id="stalebar" role="alert" hidden></div>
+<div id="dmbadge" hidden>REFEREE VIEW</div>
 <button class="btn" id="fullExit" hidden>Exit full screen</button>
 <div id="toast" role="status" aria-live="polite"></div>
 
@@ -224,6 +255,8 @@
 <script data-fi src="js/core/ns.js"></script>
 <script data-fi src="js/sets/registry.js"></script>
 <script data-fi src="js/world/objects.js"></script>
+<script data-fi src="js/world/bestiary.js"></script>
+<script data-fi src="js/world/encounters.js"></script>
 <script data-fi src="js/world/generate.js"></script>
 <script data-fi src="js/sets/crypt.js"></script>
 <script data-fi src="js/sets/hull.js"></script>

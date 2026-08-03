@@ -5,6 +5,64 @@ All notable changes to SANDTABLE. Versions are the ones stamped in every file's
 
 ---
 
+## 1.4.0
+
+### Added
+
+- **Monsters and traps, hidden until noticed.** A new **Encounters** panel
+  places eight monsters and six traps in advance. Nothing appears on the surface
+  until a token comes within the notice radius set for it.
+- **Referee view: show what the players cannot.** Reveals everything, drawing
+  the not-yet-noticed ones dimmed and ringed with a dashed box so a glance
+  separates what is still secret from what is out. A badge sits across the top
+  the whole time it is on, because leaving it on while the players are looking
+  gives away the floor. It is not saved into a table file: a file is the thing
+  you hand to somebody and must not open with every secret on display.
+- Every entry declares which sets it suits. Ones that fit the current set come
+  first in the picker and the rest stay available, since a mannequin in the
+  crypt is a judgement for the referee.
+- `tools/render-bestiary.js` draws a contact sheet of all fourteen.
+
+### Design notes worth keeping
+
+- **An encounter never affects collision.** A hidden monster that blocked
+  movement would announce itself the moment a token failed to walk through its
+  tile, and the footing outline added in 1.3.0 would draw a bright box around
+  the secret. There is an assertion comparing the entire walkable map of a
+  region with and without something hidden in it.
+- **Noticing is permanent**, because a monster that blinks as a token steps back
+  and forth is a bug wearing a feature's clothes. Forgetting is a button.
+- **The sweep runs in the renderer**, not in each thing that can move a token.
+  There are five of those already and a sixth will be added one day by somebody
+  who does not know they had to call it. A frame is drawn after every one.
+- **Nothing new was drawn.** A monster is a character grid like a sprite and a
+  trap is a vector part list like a prop, so both went through decoders that
+  already existed. A third format would be a third thing to get wrong.
+
+### Changed
+
+- **Table files are schema 3**, carrying encounters. Schemas 1 and 2 still load.
+
+### Added, testing
+
+Sixteen new assertions, including that a hidden encounter changes nothing a
+player can see, that nothing is noticed from outside its radius and everything
+inside it is, that noticing survives walking away, that encounters belong to
+their set, that every set has at least one monster and one trap suited to it,
+that a crafted encounter file cannot name a monster nobody wrote or set a radius
+of 9999, and that a frame notices what a token walked into even when the token
+was moved by writing state directly.
+
+**170 assertions, zero failures.**
+
+### Caught by the check added in 1.3.1
+
+The two new files were written at 1.4.0 while the rest of the tree was still at
+1.3.2, and the version agreement assertion failed on exactly those two by name
+before anything else ran. That is the check doing its job on its author.
+
+---
+
 ## 1.3.2
 
 The stale file check from 1.3.1 raised a false alarm on a hosted copy, naming a

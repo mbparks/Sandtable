@@ -1,8 +1,8 @@
-/* SANDTABLE :: js/ui/wire.js :: v1.3.2 */
+/* SANDTABLE :: js/ui/wire.js :: v1.4.0 */
 (function (ST) {
 "use strict";
-ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/ui/wire.js"] = "1.3.2";
-const { $, $$, APP, SPRITES, sanitizeObjects, clearObjects, drawProp, objAt, objCatalogue, objectCount, placeObject, removeObject, loadSprite, spriteById, CHUNK, DEFAULT_PAL, DPR, MAXTOK, PEN, S, SETS, Store, VERSION, VH, clamp, cv, dlog, doRedo, doUndo, drawPx, drawRule, findOpen, floodFill, floorDiv, invalidateWorld, isBlocked, leadToken, liftActive, lineInto, markDirty, moveLead, placeActive, placeName, pushUndo, pxCell, pxCv, rectInto, resizeCanvas, ruleCv, ruleSet, setById, setPixel, slotCanvas, slotChanged, stampFigure, strHash, tilePx, toast } = ST;
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/ui/wire.js"] = "1.4.0";
+const { $, $$, APP, SPRITES, bestiary, bestiaryDef, clearEncounters, encAt, encounterCount, forgetSightings, hiddenCount, monsterCanvas, placeEncounter, removeEncounter, sanitizeEncounters, updateSightings, sanitizeObjects, clearObjects, drawProp, objAt, objCatalogue, objectCount, placeObject, removeObject, loadSprite, spriteById, CHUNK, DEFAULT_PAL, DPR, MAXTOK, PEN, S, SETS, Store, VERSION, VH, clamp, cv, dlog, doRedo, doUndo, drawPx, drawRule, findOpen, floodFill, floorDiv, invalidateWorld, isBlocked, leadToken, liftActive, lineInto, markDirty, moveLead, placeActive, placeName, pushUndo, pxCell, pxCv, rectInto, resizeCanvas, ruleCv, ruleSet, setById, setPixel, slotCanvas, slotChanged, stampFigure, strHash, tilePx, toast } = ST;
 
 /* ============================================================================
    THE PANEL
@@ -33,8 +33,8 @@ function selectSet(id) {
   $("#lampSetTxt").textContent = st.name;
   document.title = "SANDTABLE :: " + st.name;
   for (const tk of S.tokens) { const p = findOpen(tk.x, tk.y); tk.x = p[0]; tk.y = p[1]; }
-  S.objTool = null;
-  paintObjGrid();
+  S.objTool = null; S.encTool = null;
+  paintObjGrid(); paintEncGrid();
   paintSetDoc(); markDirty(); updateCartouche();
   Store.set("set", id);
 }
@@ -100,7 +100,7 @@ function hitToken(cx, cy) {
 }
 cv.addEventListener("pointerdown", (e) => {
   cv.focus();
-  if (S.objTool) {
+  if (S.objTool || S.encTool) {
     // Placing takes the click, but a drag still pans: the press only commits
     // if the pointer has not travelled by the time it comes up.
     const [wx, wy] = screenToTile(e.clientX, e.clientY);
@@ -134,12 +134,16 @@ function endPointer(e) {
   if (objPress) {
     const moved = e && (Math.abs(e.clientX - objPress.sx) > 4 || Math.abs(e.clientY - objPress.sy) > 4);
     if (!moved) {
-      if (S.objTool === "erase") {
+      if (S.encTool === "erase") {
+        if (!removeEncounter(objPress.x, objPress.y)) toast("Nothing hidden there");
+      } else if (S.encTool) {
+        if (placeEncounter(objPress.x, objPress.y, S.encTool.kind, S.encTool.id, S.encRadius)) sweepSightings();
+      } else if (S.objTool === "erase") {
         if (!removeObject(objPress.x, objPress.y)) toast("Nothing placed there");
       } else if (S.objTool) {
         placeObject(objPress.x, objPress.y, S.objTool);
       }
-      paintObjState(); markDirty();
+      paintObjState(); paintEncState(); markDirty();
     }
     objPress = null;
   }
@@ -264,6 +268,78 @@ function setNoMenus(on) {
 }
 function toggleNoMenus() { setNoMenus(!document.body.classList.contains("nomenus")); }
 
+/* The picker is built from the bestiary and filtered by the current set, with
+   entries that do not suit it kept at the end rather than removed: a mannequin
+   in the crypt is a judgement for the person running the table. */
+let encKind = "monster";
+function paintEncGrid() {
+  const wrap = $("#encGrid");
+  wrap.textContent = "";
+  const set = setById(S.setId);
+  for (const it of bestiary(encKind)) {
+    const b = document.createElement("button");
+    b.className = "objbtn";
+    b.type = "button";
+    b.dataset.enc = it.id;
+    b.setAttribute("aria-pressed", String(S.encTool && S.encTool.id === it.id && S.encTool.kind === encKind));
+    b.title = it.name + (it.fits ? "" : ", not typical of this set");
+    if (!it.fits) b.style.opacity = ".62";
+    const c = document.createElement("canvas");
+    c.width = c.height = 40;
+    const g = c.getContext("2d");
+    if (g) {
+      try {
+        if (encKind === "trap") drawProp(g, 0, 0, 40, bestiaryDef("trap", it.id), set.pal, 0, 0);
+        else { const m = monsterCanvas(it.id); if (m) { g.imageSmoothingEnabled = false; g.drawImage(m, 0, 0, 40, 40); } }
+      } catch (err) { /* a bad entry must not empty the picker */ }
+    }
+    b.appendChild(c);
+    const lab = document.createElement("span");
+    lab.textContent = it.name;
+    b.appendChild(lab);
+    b.addEventListener("click", () => setEncTool(
+      (S.encTool && S.encTool.id === it.id && S.encTool.kind === encKind) ? null : { kind: encKind, id: it.id }));
+    wrap.appendChild(b);
+  }
+  paintEncState();
+}
+function setEncTool(v) {
+  S.encTool = v;
+  if (v) S.objTool = null;
+  paintEncState(); paintObjState();
+  if (v === "erase") toast("Click a placed encounter to take it off");
+  else if (v) toast("Click the surface to hide it there");
+}
+function paintEncState() {
+  $$("#encGrid .objbtn").forEach(b => b.setAttribute("aria-pressed",
+    String(!!S.encTool && S.encTool !== "erase" && S.encTool.id === b.dataset.enc && S.encTool.kind === encKind)));
+  $("#encMon").setAttribute("aria-pressed", String(encKind === "monster"));
+  $("#encTrap").setAttribute("aria-pressed", String(encKind === "trap"));
+  $("#encErase").setAttribute("aria-pressed", String(S.encTool === "erase"));
+  $("#encOff").setAttribute("aria-pressed", String(!S.encTool));
+  $("#encCount").textContent = String(encounterCount());
+  $("#encHidden").textContent = String(hiddenCount());
+  $("#dmView").checked = S.dmView;
+  $("#dmbadge").hidden = !S.dmView;
+  const sel = (S.encTool && S.encTool !== "erase") ? bestiary(S.encTool.kind).find(e => e.id === S.encTool.id) : null;
+  $("#encNote").textContent = sel ? sel.note : "";
+  if (S.encTool || S.objTool) cv.style.cursor = "crosshair"; else cv.style.cursor = "";
+}
+
+/* Called after anything that can move a token. Noticing is permanent, so this
+   only ever turns sightings on. */
+function sweepSightings() {
+  const n = updateSightings();
+  if (n) onSighting(n);
+  return n;
+}
+/* The renderer calls this when a frame turns something up, so a token moved by
+   any route at all announces what it walked into. */
+function onSighting(n) {
+  paintEncState();
+  toast(n === 1 ? "Something has been noticed" : n + " things have been noticed");
+}
+
 function paintObjGrid() {
   const wrap = $("#objGrid");
   wrap.textContent = "";
@@ -380,11 +456,12 @@ pxCv.addEventListener("pointerup", (e) => {
 /* ------------------------------------------------------------------- files */
 function tableToJSON() {
   return {
-    app: APP, version: VERSION, schema: 2,
+    app: APP, version: VERSION, schema: 3,
     set: S.setId, seed: S.seed, ppi: S.ppi, zoom: S.zoom,
     cam: { x: S.cam.x, y: S.cam.y },
     view: { grid: S.grid, atmo: S.atmo, labels: S.labels, follow: S.follow, collide: S.collide, footing: S.footing, theme: S.theme },
     objects: S.objects,
+    encounters: S.encounters,
     leadIdx: S.leadIdx,
     tokens: S.tokens.map(t => ({ slot: t.slot, x: t.x, y: t.y, ring: t.ring, scale: t.scale })),
     slots: S.slots.map(s => ({ name: s.name, w: s.w, h: s.h, pal: s.pal.slice(), data: s.data.slice() }))
@@ -400,7 +477,7 @@ function loadTable(obj) {
   // Schema 1 predates placed objects and the footing outline. It still loads:
   // an older file simply has no objects, which is exactly what it meant.
   const schema = Number(obj.schema);
-  if (schema !== 1 && schema !== 2) throw new Error("Unknown schema " + obj.schema);
+  if (!(schema >= 1 && schema <= 3)) throw new Error("Unknown schema " + obj.schema);
   const setOk = SETS.some(s => s.id === obj.set);
   S.setId = setOk ? obj.set : SETS[0].id;
   setSeed(safeStr(obj.seed, "OAKUM-1848", 40), true);
@@ -414,6 +491,13 @@ function loadTable(obj) {
   S.footing = v.footing !== false;
   S.objects = sanitizeObjects(obj.objects);
   S.objTool = null;
+  S.encounters = sanitizeEncounters(obj.encounters);
+  S.encTool = null;
+  /* The referee view is deliberately NOT restored from the file. A table file
+     is the thing you hand to somebody, and it must not arrive with every hidden
+     monster on display because of how the person who saved it had their screen
+     set up. */
+  S.dmView = false;
   applyTheme(["night", "day", "hc"].includes(v.theme) ? v.theme : "night");
 
   if (Array.isArray(obj.slots)) {
@@ -438,7 +522,7 @@ function loadTable(obj) {
   S.leadIdx = clamp(safeNum(obj.leadIdx, 0, 0, 3) | 0, 0, Math.max(0, S.tokens.length - 1));
 
   invalidateWorld();
-  paintSetGrid(); paintSetDoc(); paintObjGrid(); paintSlotThumbs(); paintTokenBar(); syncSlotControls(); drawPx();
+  paintSetGrid(); paintSetDoc(); paintObjGrid(); paintEncGrid(); paintSlotThumbs(); paintTokenBar(); syncSlotControls(); drawPx();
   $("#gridOn").checked = S.grid; $("#atmoOn").checked = S.atmo; $("#labelOn").checked = S.labels;
   $("#followOn").checked = S.follow; $("#collideOn").checked = S.collide;
   $("#footingOn").checked = S.footing;
@@ -510,6 +594,30 @@ function bindUI() {
   $("#redoBtn").addEventListener("click", () => doRedo(S.activeSlot));
   $("#clearBtn").addEventListener("click", () => { pushUndo(S.activeSlot); S.slots[S.activeSlot].data.fill(null); slotChanged(S.activeSlot); });
   $("#stampBtn").addEventListener("click", () => stampFigure(S.activeSlot));
+  paintEncGrid();
+  $("#encMon").addEventListener("click", () => { encKind = "monster"; S.encTool = null; paintEncGrid(); });
+  $("#encTrap").addEventListener("click", () => { encKind = "trap"; S.encTool = null; paintEncGrid(); });
+  $("#encErase").addEventListener("click", () => setEncTool(S.encTool === "erase" ? null : "erase"));
+  $("#encOff").addEventListener("click", () => setEncTool(null));
+  $("#encR").addEventListener("change", e => {
+    S.encRadius = clamp(Math.round(Number(e.target.value) || 2), 0, 12);
+    e.target.value = String(S.encRadius);
+  });
+  $("#dmView").addEventListener("change", e => {
+    S.dmView = !!e.target.checked;
+    paintEncState(); markDirty();
+    toast(S.dmView ? "Referee view on. The badge says so while it is." : "Referee view off");
+  });
+  $("#encForget").addEventListener("click", () => {
+    const n = forgetSightings();
+    sweepSightings(); paintEncState(); markDirty();
+    toast(n ? "Forgot " + n + " sighting" + (n === 1 ? "" : "s") + ". Anything still in range is noticed again at once." : "Nothing had been noticed yet");
+  });
+  $("#encClear").addEventListener("click", () => {
+    const n = clearEncounters();
+    paintEncState(); markDirty();
+    toast(n ? "Took away " + n + " encounter" + (n === 1 ? "" : "s") : "Nothing was hidden here");
+  });
   paintObjGrid();
   $("#objErase").addEventListener("click", () => setObjTool(S.objTool === "erase" ? null : "erase"));
   $("#objOff").addEventListener("click", () => setObjTool(null));
@@ -604,5 +712,5 @@ function exportPNG() {
   out.toBlob(b => { download("sandtable-view-" + Date.now() + ".png", b); toast("View saved as PNG"); });
 }
 
-Object.assign(ST, { HEX, ZOOMS, applyTheme, bindUI, download, endPointer, exportPNG, hitToken, loadTable, paintSetDoc, paintSetGrid, paintSlotThumbs, paintSwatches, paintTokenBar, pan, safeHex, safeNum, safeStr, screenToTile, selectSet, setPPI, setSeed, setZoom, syncSlotControls, tableToJSON, tokDrag, updateCartouche, updateLamps, updateRuleRead });
+Object.assign(ST, { onSighting, paintEncGrid, paintEncState, sweepSightings, HEX, ZOOMS, applyTheme, bindUI, download, endPointer, exportPNG, hitToken, loadTable, paintSetDoc, paintSetGrid, paintSlotThumbs, paintSwatches, paintTokenBar, pan, safeHex, safeNum, safeStr, screenToTile, selectSet, setPPI, setSeed, setZoom, syncSlotControls, tableToJSON, tokDrag, updateCartouche, updateLamps, updateRuleRead });
 })(window.SANDTABLE = window.SANDTABLE || {});

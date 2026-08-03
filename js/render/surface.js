@@ -1,8 +1,8 @@
-/* SANDTABLE :: js/render/surface.js :: v1.3.2 */
+/* SANDTABLE :: js/render/surface.js :: v1.4.0 */
 (function (ST) {
 "use strict";
-ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/render/surface.js"] = "1.3.2";
-const { $, CHUNK, DIRS4, objAt, S, T, clamp, floorDiv, getChunk, hash32, isBlocked, setById, tileAt } = ST;
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/render/surface.js"] = "1.4.0";
+const { $, CHUNK, DIRS4, bestiaryDef, encAt, encRevealed, objAt, S, T, clamp, floorDiv, getChunk, hash32, isBlocked, setById, tileAt } = ST;
 
 /* ============================================================================
    THE RENDERER
@@ -370,10 +370,83 @@ function render() {
     g.stroke();
   }
 
+  /* Sightings are evaluated here rather than in each thing that can move a
+     token, because there are five of those (keyboard, drag, place, set change,
+     file load) and a sixth will be added one day by someone who does not know
+     they had to call it. A frame is drawn after every one of them. */
+  const noticed = ST.updateSightings ? ST.updateSightings() : 0;
+  if (noticed && ST.onSighting) ST.onSighting(noticed);
+  drawEncounters(g, x0, y0, x1, y1, toPX, toPY, s);
   if (S.footing) drawFooting(g, x0, y0, x1, y1, toPX, toPY, s);
   if (S.labels && s > 30) drawRoomLabels(g, x0, y0, x1, y1, toPX, toPY, s);
   drawTokens(g, toPX, toPY, s);
   if (S.atmo) drawAtmosphere(g, set);
+}
+
+/* ------------------------------------------------------------- encounters */
+/* A monster is a character grid, so it is rasterised once into a small canvas
+   and blitted after that. The cache is keyed by id alone because the artwork
+   does not vary by tile: two crawlers look the same, which is correct. */
+const monCache = {};
+function monsterCanvas(id) {
+  if (monCache[id]) return monCache[id];
+  const def = bestiaryDef("monster", id);
+  if (!def || !ST.decodeSprite) return null;
+  let img;
+  try { img = ST.decodeSprite(def); } catch (e) { return null; }
+  const c = document.createElement("canvas");
+  c.width = img.w; c.height = img.h;
+  const g = c.getContext("2d");
+  if (!g) return null;
+  for (let y = 0; y < img.h; y++) for (let x = 0; x < img.w; x++) {
+    const px = img.data[y * img.w + x];
+    if (!px) continue;
+    g.fillStyle = px; g.fillRect(x, y, 1, 1);
+  }
+  monCache[id] = c;
+  return c;
+}
+
+/* The whole point of the feature lives in the first line of the loop. An
+   encounter that has not been noticed is drawn only when the DM view is on,
+   and when it is, it is drawn differently: dimmed, with a dashed ring, so a
+   glance tells the person running the table which of these the players can
+   already see. Nothing else about a hidden encounter reaches the screen, and
+   nothing about it reaches the collision check either, so the footing outline
+   cannot trace around a monster nobody has met. */
+function drawEncounters(g, x0, y0, x1, y1, toPX, toPY, s) {
+  const set = setById(S.setId), pal = set.pal;
+  for (let ty = y0; ty <= y1; ty++) {
+    for (let tx = x0; tx <= x1; tx++) {
+      const e = encAt(tx, ty);
+      if (!e) continue;
+      const shown = encRevealed(e);
+      if (!shown && !S.dmView) continue;
+      const px = toPX(tx), py = toPY(ty);
+      g.save();
+      if (!shown) g.globalAlpha = 0.45;
+      if (e.kind === "trap") {
+        const def = bestiaryDef("trap", e.id);
+        if (def) drawProp(g, px, py, s, def, pal, tx, ty);
+      } else {
+        const c = monsterCanvas(e.id);
+        if (c) {
+          g.imageSmoothingEnabled = false;
+          g.drawImage(c, px + s * 0.04, py + s * 0.04, s * 0.92, s * 0.92);
+        }
+      }
+      if (!shown) {
+        // the DM ring: this one is still a secret
+        g.globalAlpha = 0.9;
+        g.setLineDash([s * 0.09, s * 0.07]);
+        g.lineWidth = Math.max(1.2, s * 0.035);
+        g.strokeStyle = e.kind === "trap" ? "rgba(255,196,90,.85)" : "rgba(255,120,120,.85)";
+        g.strokeRect(px + s * .1, py + s * .1, s * .8, s * .8);
+        g.setLineDash([]);
+      }
+      g.restore();
+    }
+  }
 }
 
 /* ----------------------------------------------------------------- footing */
@@ -534,5 +607,5 @@ function ruleSet(clientX) {
   ST.setPPI(px / S.calRef);
 }
 
-Object.assign(ST, { drawFooting, DPR, VH, VW, col, ctx, cv, drawAtmosphere, drawDoor, drawFloor, drawProp, drawRoomLabels, drawRule, drawTokens, drawVoid, drawWall, hexA, isWallish, markDirty, render, resizeCanvas, ruleCtx, ruleCv, ruleSet, shade, tilePx, tr });
+Object.assign(ST, { drawEncounters, drawFooting, monsterCanvas, DPR, VH, VW, col, ctx, cv, drawAtmosphere, drawDoor, drawFloor, drawProp, drawRoomLabels, drawRule, drawTokens, drawVoid, drawWall, hexA, isWallish, markDirty, render, resizeCanvas, ruleCtx, ruleCv, ruleSet, shade, tilePx, tr });
 })(window.SANDTABLE = window.SANDTABLE || {});

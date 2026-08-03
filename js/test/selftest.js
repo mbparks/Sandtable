@@ -1,8 +1,8 @@
-/* SANDTABLE :: js/test/selftest.js :: v1.3.2 */
+/* SANDTABLE :: js/test/selftest.js :: v1.4.0 */
 (function (ST) {
 "use strict";
-ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/test/selftest.js"] = "1.3.2";
-const { $, APP, CHUNK, SPRITES, objAt, objCatalogue, placeObject, removeObject, clearObjects, sanitizeObjects, drawFooting, decodeSprite, loadSprite, spriteById, doUndo, slotChanged, DIRS4, IX, LAYOUTS, MAXTOK, S, SETS, SOLID, Store, T, VERSION, applyTheme, bindUI, chunkParentEdge, col, cv, dlog, drawPx, drawRule, edgeGate, findOpen, floodFill, generateChunk, getChunk, hash32, inChunk, initSlots, invalidateWorld, isBlocked, lineInto, loadTable, paintSetDoc, paintSetGrid, paintSlotThumbs, paintTokenBar, placeActive, placeName, rectInto, registerSet, render, resizeCanvas, rngFrom, safeHex, setById, setPPI, setSeed, setZoom, stampFigure, strHash, syncSlotControls, tableToJSON, tileAt, tilePx, updateCartouche, updateLamps, updateRuleRead } = ST;
+ST.moduleVersions = ST.moduleVersions || {}; ST.moduleVersions["js/test/selftest.js"] = "1.4.0";
+const { $, APP, CHUNK, SPRITES, MONSTERS, TRAPS, MAXNOTICE, bestiary, clearEncounters, encAt, forgetSightings, placeEncounter, removeEncounter, sanitizeEncounters, updateSightings, objAt, objCatalogue, placeObject, removeObject, clearObjects, sanitizeObjects, drawFooting, decodeSprite, loadSprite, spriteById, doUndo, slotChanged, DIRS4, IX, LAYOUTS, MAXTOK, S, SETS, SOLID, Store, T, VERSION, applyTheme, bindUI, chunkParentEdge, col, cv, dlog, drawPx, drawRule, edgeGate, findOpen, floodFill, generateChunk, getChunk, hash32, inChunk, initSlots, invalidateWorld, isBlocked, lineInto, loadTable, paintSetDoc, paintSetGrid, paintSlotThumbs, paintTokenBar, placeActive, placeName, rectInto, registerSet, render, resizeCanvas, rngFrom, safeHex, setById, setPPI, setSeed, setZoom, stampFigure, strHash, syncSlotControls, tableToJSON, tileAt, tilePx, updateCartouche, updateLamps, updateRuleRead } = ST;
 
 /* ============================================================================
    SELF TEST
@@ -266,7 +266,7 @@ function runSelfTest() {
 
     group("the table file");
     const j = tableToJSON();
-    ok("the saved file names itself", j.app === APP && j.schema === 2 && j.version === VERSION);
+    ok("the saved file names itself", j.app === APP && j.schema === 3 && j.version === VERSION);
     ok("a saved table survives a round trip", (() => {
       const before = JSON.stringify(tableToJSON());
       loadTable(JSON.parse(before));
@@ -347,6 +347,93 @@ function runSelfTest() {
       const big = { crypt: {} };
       for (let i = 0; i < 9000; i++) big.crypt[i + ",0"] = "pillar";
       return Object.keys(sanitizeObjects(big).crypt).length <= 4000;
+    })());
+
+    group("hidden encounters");
+    ok("a monster and a trap can be hidden, found and taken away", (() => {
+      const p = findOpen(30, 30, 60);
+      clearEncounters();
+      const a = placeEncounter(p[0], p[1], "monster", "crawler", 2);
+      const e = encAt(p[0], p[1]);
+      const ok1 = a && e && e.kind === "monster" && e.id === "crawler" && e.seen === false;
+      const gone = removeEncounter(p[0], p[1]) && encAt(p[0], p[1]) === null;
+      return ok1 && gone;
+    })());
+    ok("A HIDDEN ENCOUNTER CHANGES NOTHING A PLAYER CAN SEE", (() => {
+      /* This is the feature. If an encounter touched collision, a token would
+         bump into a monster nobody has met and the footing outline would draw a
+         bright box around the secret. Compare the entire walkable map of a
+         region with and without something hidden in it. */
+      clearEncounters();
+      const p = findOpen(40, 40, 60);
+      const before = [];
+      for (let y = p[1] - 6; y <= p[1] + 6; y++) for (let x = p[0] - 6; x <= p[0] + 6; x++) before.push(isBlocked(x, y));
+      placeEncounter(p[0], p[1], "monster", "brute", 2);
+      let i = 0, same = true;
+      for (let y = p[1] - 6; y <= p[1] + 6; y++) for (let x = p[0] - 6; x <= p[0] + 6; x++) { if (isBlocked(x, y) !== before[i++]) same = false; }
+      clearEncounters();
+      return same;
+    })());
+    ok("nothing is noticed from outside its radius, and everything is inside it", (() => {
+      clearEncounters();
+      const p = findOpen(50, 50, 60);
+      placeEncounter(p[0], p[1], "trap", "pit", 2);
+      const keep = S.tokens.slice();
+      S.tokens = [{ slot: 0, x: p[0] + 5, y: p[1], ring: "#fff", scale: 1 }];
+      updateSightings();
+      const far = encAt(p[0], p[1]).seen === false;
+      S.tokens = [{ slot: 0, x: p[0] + 2, y: p[1] - 2, ring: "#fff", scale: 1 }];   // Chebyshev 2
+      updateSightings();
+      const near = encAt(p[0], p[1]).seen === true;
+      S.tokens = keep; clearEncounters();
+      return far && near;
+    })());
+    ok("noticing is permanent, because a monster that blinks is a bug", (() => {
+      clearEncounters();
+      const p = findOpen(55, 55, 60);
+      placeEncounter(p[0], p[1], "monster", "wraith", 1);
+      const keep = S.tokens.slice();
+      S.tokens = [{ slot: 0, x: p[0], y: p[1] + 1, ring: "#fff", scale: 1 }];
+      updateSightings();
+      S.tokens = [{ slot: 0, x: p[0] + 40, y: p[1] + 40, ring: "#fff", scale: 1 }];
+      updateSightings();
+      const stillSeen = encAt(p[0], p[1]).seen === true;
+      const forgot = forgetSightings() === 1 && encAt(p[0], p[1]).seen === false;
+      S.tokens = keep; clearEncounters();
+      return stillSeen && forgot;
+    })());
+    ok("encounters belong to their set", (() => {
+      const keep = S.setId;
+      S.setId = "crypt"; clearEncounters();
+      const p = findOpen(60, 60, 60);
+      placeEncounter(p[0], p[1], "trap", "pit", 2);
+      S.setId = "galleria";
+      const leaked = encAt(p[0], p[1]);
+      S.setId = "crypt"; const still = encAt(p[0], p[1]);
+      clearEncounters(); S.setId = keep;
+      return leaked === null && still !== null;
+    })());
+    ok("every bestiary entry decodes or draws", (() => {
+      for (const m of MONSTERS) { try { decodeSprite(m); } catch (e) { out.push(["", "      " + e.message]); return false; } }
+      return TRAPS.every(t => Array.isArray(t.parts) && t.parts.length
+        && t.parts.every(p => ["r", "c", "l", "p", "a", "g"].indexOf(p.k) >= 0));
+    })());
+    ok("every bestiary entry names the sets it suits, and every named set exists",
+      MONSTERS.concat(TRAPS).every(e => e.sets === "*"
+        || (Array.isArray(e.sets) && e.sets.length && e.sets.every(id => SETS.some(s => s.id === id)))));
+    ok("every set has at least one monster and one trap that suit it",
+      SETS.every(st => bestiary("monster", st.id).some(e => e.fits) && bestiary("trap", st.id).some(e => e.fits)));
+    ok("a hostile encounter file never survives import", (() => {
+      const dirty = { crypt: {
+        "1,1": { kind: "monster", id: "crawler", r: 2, seen: true },
+        "2,2": { kind: "monster", id: "__proto__", r: 2 },
+        "3,3": { kind: "dragon", id: "crawler", r: 2 },
+        "4,4": { kind: "trap", id: "pit", r: 9999 },
+        "bad": { kind: "trap", id: "pit", r: 1 }
+      }, nosuchset: { "0,0": { kind: "trap", id: "pit", r: 1 } } };
+      const c = sanitizeEncounters(dirty);
+      return !c.nosuchset && Object.keys(c.crypt).length === 2
+        && c.crypt["1,1"].seen === true && c.crypt["4,4"].r === MAXNOTICE;
     })());
 
     group("the files agree with each other");

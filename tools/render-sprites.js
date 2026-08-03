@@ -1,4 +1,4 @@
-/* SANDTABLE :: tools/render-sprites.js :: v1.3.2
+/* SANDTABLE :: tools/render-sprites.js :: v1.4.0
    Renders every default sprite to one contact sheet. Assertions can prove a
    grid is rectangular and its key complete; they cannot tell you the figure
    looks like a bag of laundry. Run this and look. */

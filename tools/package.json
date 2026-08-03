@@ -5,7 +5,8 @@
   "scripts": {
     "test": "node harness.js ..",
     "plates": "node render-plates.js ..",
-    "sprites": "node render-sprites.js .."
+    "sprites": "node render-sprites.js ..",
+    "bestiary": "node render-bestiary.js .."
   },
   "devDependencies": {
     "jsdom": "^24.0.0",
